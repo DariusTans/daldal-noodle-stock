@@ -52,8 +52,14 @@ test('restock round: create → POS → plan → purchase → opening → export
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'ดาวน์โหลด CSV' }).click(),
   ]);
-  const text = readFileSync((await dl.path())!, 'utf8').replace(/^\uFEFF/, '');
-  const header = readFileSync('docs/import_items_template.csv', 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[0];
-  expect(text.split(/\r?\n/)[0]).toBe(header);
+  expect(dl.suggestedFilename()).toBe('daldal-opening-stock-2026-12-05.csv');
+  const bytes = readFileSync((await dl.path())!);
+  expect([...bytes.subarray(0, 3)]).not.toEqual([0xef, 0xbb, 0xbf]);
+  const text = bytes.toString('utf8');
+  const header = readFileSync('docs/import_items_template.csv', 'utf8').split(/\r?\n/)[0];
+  const lines = text.split('\r\n');
+  expect(lines[0]).toBe(header);
+  expect(lines.length).toBeGreaterThan(2);
+  expect(lines.some((l) => l.includes('\n'))).toBe(false);
   await expect(page.getByRole('row').filter({ hasText: 'ส่งออกแล้ว' }).first()).toBeVisible();
 });

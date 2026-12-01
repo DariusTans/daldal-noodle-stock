@@ -37,7 +37,7 @@ export function RoundList() {
     if (!exportDate) return;
     setExportError(null);
     try {
-      downloadText(`daldal-opening-${exportDate}.csv`, buildOpeningCsv(state, exportDate));
+      downloadText(`daldal-opening-stock-${exportDate}.csv`, buildOpeningCsv(state, exportDate));
     } catch (e) {
       setExportError(e instanceof DomainError ? e.message : 'ดาวน์โหลดไม่สำเร็จ');
       return;
