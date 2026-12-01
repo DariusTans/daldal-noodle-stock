@@ -16,3 +16,6 @@ export { changeFund, adjustFund } from './funds.js';
 export {
   REQUEST_STATUS_LABEL, createRequest, updateRequest, submitRequest, approveRequest, returnRequest, payRequest, requestsDue,
 } from './requests.js';
+export { saveProduct, addVendor } from './catalog.js';
+export { weeklyPurchases, frequentStockouts, planVsBought, requestsByStatus } from './dashboard.js';
+export { demoShop } from './demo.js';
