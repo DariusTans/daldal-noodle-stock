@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PlusIcon } from 'lucide-react';
-import { ROUND_STATUS_LABEL, buildOpeningCsv, roundStatus, DomainError, type RoundStatus } from '@/domain';
+import { ROUND_STATUS_LABEL, roundStatus, type RoundStatus } from '@/domain';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
@@ -10,20 +10,18 @@ import {
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
-import { downloadText } from '../../lib/download';
 import { fmtDate, todayBangkok } from '../../lib/format';
 import { useAction, useShop } from '../../state';
 import { ErrorText } from './common';
+import { useCsvExport } from './ExportCsv';
 
 export function RoundList() {
   const { shopId, state } = useShop();
   const nav = useNavigate();
   const create = useAction();
-  const exp = useAction();
+  const csv = useCsvExport();
   const [creating, setCreating] = useState(false);
   const [date, setDate] = useState(todayBangkok());
-  const [exportDate, setExportDate] = useState<string | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
   const rounds = Object.values(state.rounds).sort((a, b) => b.date.localeCompare(a.date));
   const open = (d: string) => nav(`/s/${shopId}/stock/${d}`);
 
@@ -33,22 +31,10 @@ export function RoundList() {
       open(date);
     }
   };
-  const doExport = async () => {
-    if (!exportDate) return;
-    setExportError(null);
-    try {
-      downloadText(`daldal-opening-stock-${exportDate}.csv`, buildOpeningCsv(state, exportDate));
-    } catch (e) {
-      setExportError(e instanceof DomainError ? e.message : 'ดาวน์โหลดไม่สำเร็จ');
-      return;
-    }
-    if (await exp.run('recordExport', { date: exportDate }, 'ดาวน์โหลดไฟล์แล้ว')) setExportDate(null);
-  };
-
   const action = (d: string, st: RoundStatus) =>
     st === 'readyToExport' || st === 'exported' ? (
       <div className="flex flex-wrap justify-end gap-2">
-        <Button size="sm" onClick={() => { setExportError(null); setExportDate(d); }}>
+        <Button size="sm" onClick={() => csv.start(d)}>
           {st === 'exported' ? 'ส่งออกอีกครั้ง' : 'ส่งออก CSV'}
         </Button>
         <Button size="sm" variant="outline" onClick={() => open(d)}>
@@ -119,20 +105,7 @@ export function RoundList() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!exportDate} onOpenChange={(o) => !o && setExportDate(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>ส่งออก CSV</DialogTitle>
-            <DialogDescription>
-              ไฟล์จะใช้ยอดเปิดร้านที่บันทึกไว้ของรอบ {exportDate ? fmtDate(exportDate) : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <ErrorText text={exportError ?? exp.error} />
-          <DialogFooter>
-            <Button onClick={doExport} disabled={exp.pending}>ดาวน์โหลด CSV</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {csv.dialog}
     </section>
   );
 }

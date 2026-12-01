@@ -11,14 +11,6 @@ import { Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/app/components/ui/dialog';
-import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -44,6 +36,7 @@ import {
   useShopQueries,
 } from '../state';
 import { Loading } from './Entry';
+import { ResetDialog } from './ResetDialog';
 
 interface NavItem {
   to: string;
@@ -235,24 +228,7 @@ function UserMenu() {
           </div>
         </SheetContent>
       </Sheet>
-      <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>รีเซ็ตข้อมูลตัวอย่าง?</DialogTitle>
-            <DialogDescription>
-              ข้อมูลทดลองที่แก้ไขไว้ในเบราว์เซอร์นี้จะถูกลบและกลับเป็นข้อมูลตั้งต้น
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmReset(false)}>
-              ยกเลิก
-            </Button>
-            <Button variant="destructive" onClick={() => void demo.reset()}>
-              รีเซ็ต
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ResetDialog open={confirmReset} onOpenChange={setConfirmReset} />
     </>
   );
 }
