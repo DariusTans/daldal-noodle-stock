@@ -1,4 +1,7 @@
-import type { AttachmentType } from '../domain/index.js';
+export const attachmentTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
+export type AttachmentType = (typeof attachmentTypes)[number];
+/** Stored (Supabase Storage) evidence limit — matches the bucket and the evidence table. */
+export const STORED_ATTACHMENT_MAX_BYTES = 5242880;
 
 /** sha-256 as lowercase hex (Web Crypto: works in Node 20+, Vercel and browsers). */
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {

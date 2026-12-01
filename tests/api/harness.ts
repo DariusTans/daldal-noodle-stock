@@ -158,6 +158,11 @@ export interface Harness {
   /** Simulate the browser PUTting a file to a signed upload URL. */
   upload: (token: string, bytes: Uint8Array) => void;
   objects: Map<string, Uint8Array>;
+  /** Overwrite a shop's stored document (e.g. to plant a v1 document). */
+  setRawState: (
+    shopId: string,
+    doc: { revision: number } & Record<string, unknown>,
+  ) => Promise<void>;
 }
 
 function caller(handle: (req: Request) => Promise<Response>): Harness['call'] {
@@ -188,7 +193,8 @@ function caller(handle: (req: Request) => Promise<Response>): Harness['call'] {
 export async function harness(kind: HarnessKind = 'pglite'): Promise<Harness> {
   if (kind === 'memory') {
     const objects = new Map<string, Uint8Array>();
-    const backend = memoryBackend(emptyMemoryData(), objects);
+    const data = emptyMemoryData();
+    const backend = memoryBackend(data, objects);
     return {
       kind,
       db: null,
@@ -196,6 +202,11 @@ export async function harness(kind: HarnessKind = 'pglite'): Promise<Harness> {
       call: caller(createApp(backend.deps)),
       signUp: async (email) => backend.signIn(email),
       upload: backend.upload,
+      async setRawState(shopId, doc) {
+        const row = data.states.find((x) => x.shop_id === shopId)!;
+        row.revision = doc.revision;
+        row.data = doc as unknown as ShopState;
+      },
     };
   }
   const db = await freshDatabase();
@@ -247,5 +258,11 @@ export async function harness(kind: HarnessKind = 'pglite'): Promise<Harness> {
       objects.set(path, bytes);
     },
     call: caller(handle),
+    async setRawState(shopId, doc) {
+      await db.query(
+        `update public.shop_state set revision = $2, data = $3::jsonb where shop_id = $1`,
+        [shopId, doc.revision, JSON.stringify(doc)],
+      );
+    },
   };
 }
