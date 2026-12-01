@@ -14,8 +14,6 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"api/**/*.ts\" \"tests/**/*.ts\"",
-    "legacy:start": "node legacy/scripts/serve.cjs",
-    "legacy:test": "node legacy/scripts/test.cjs unit",
     "test:db": "vitest run tests/db",
     "db:start": "supabase start",
     "db:stop": "supabase stop",

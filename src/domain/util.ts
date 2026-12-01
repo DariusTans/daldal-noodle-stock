@@ -1,47 +1,35 @@
+import type { ShopState } from './types';
+import { validate } from './validate';
+
 export class DomainError extends Error {
-  override name = 'DomainError';
+  constructor(message: string) {
+    super(message);
+    this.name = 'DomainError';
+  }
+}
+export function fail(msg: string): never {
+  throw new DomainError(msg);
 }
 
-export const fail = (message: string): never => {
-  throw new DomainError(message);
-};
+export const roundQty = (n: number): number => Math.round((n + Number.EPSILON) * 1000) / 1000;
 
-/** JSON round-trip clone: identical to the legacy semantics (drops `undefined`). */
-export const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+export function toSatang(baht: number | string): number {
+  const n = typeof baht === 'string' ? Number(baht.replace(/,/g, '').trim()) : baht;
+  if (!Number.isFinite(n)) return fail('จำนวนเงินไม่ถูกต้อง');
+  return Math.round(Number((n * 100).toPrecision(15)));
+}
 
-export const isText = (v: unknown, max = 500): v is string =>
-  typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+export function formatBaht(s: number): string {
+  const t = (Math.abs(s) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return s < 0 ? '-' + t : t;
+}
 
-export const isStamp = (v: unknown): v is string =>
-  typeof v === 'string' && Number.isFinite(Date.parse(v));
-
-/** Quantity: 0 ≤ v ≤ 1e9 with at most 3 decimals. */
-export const isQuantity = (v: unknown): v is number =>
-  typeof v === 'number' &&
-  Number.isFinite(v) &&
-  v >= 0 &&
-  v <= 1e9 &&
-  Math.abs(v * 1000 - Math.round(v * 1000)) < 0.00001;
-
-export const round3 = (n: number): number => Math.round(n * 1000) / 1000;
-
-/** Required trimmed text or throw. */
-export const required = (v: unknown, max: number, message: string): string =>
-  isText(v, max) ? v.trim() : fail(message);
-
-/** Master-data comparison key (codes/names): non-strings become ''. */
-export const normName = (x: unknown): string =>
-  (typeof x === 'string' ? x.trim() : '').normalize('NFKC').toLocaleLowerCase();
-
-/** Delivery reference key (receiving). */
-export const normRef = (v: unknown): string => String(v).normalize('NFKC').trim().toLowerCase();
-
-/** Vendor/reference key for expenses: falsy becomes ''. */
-export const normLoose = (v: unknown): string =>
-  String(v || '')
-    .normalize('NFKC')
-    .trim()
-    .toLowerCase();
-
-export const hasOwn = (o: object, k: unknown): boolean =>
-  typeof k === 'string' && Object.hasOwn(o, k);
+/** Wrap an op so state is validated before and after. */
+export const mutation =
+  <I, A>(op: (state: ShopState, input: I, actor: A) => ShopState) =>
+  (state: ShopState, input: I, actor: A): ShopState => {
+    validate(state);
+    const next = op(state, input, actor);
+    validate(next);
+    return next;
+  };
