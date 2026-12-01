@@ -122,6 +122,7 @@ export const deletePurchase = mutation<{ date: string; purchaseId: string }, str
 export const setOverride = mutation<{ date: string; productId: string; qty: number | null; reason: string }, string>(
   (s, { date, productId, qty, reason }, actor) => {
     const r = getRound(s, date);
+    if (!s.products.some((p) => p.id === productId)) fail('ไม่พบสินค้า');
     const overrides = { ...r.overrides };
     if (qty === null) delete overrides[productId];
     else {

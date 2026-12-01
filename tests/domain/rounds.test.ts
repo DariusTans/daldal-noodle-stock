@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyShop } from '../../src/domain/empty.js';
 import type { Product, ShopState } from '../../src/domain/types.js';
-import { buildOpeningCsv } from '../../src/domain/pos.js';
+import { buildOpeningCsv, applyPosImport } from '../../src/domain/pos.js';
 import {
   ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, boughtPosQty, computedOpening, openingRows,
   createRound, setPlanQty, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
@@ -108,5 +108,28 @@ describe('rounds', () => {
     s = buy(s, 'A', 1);
     expect(roundStatus(s.rounds[D])).toBe('reviewOpening');
     expect(() => buildOpeningCsv(s, D)).toThrow();
+  });
+  it('re-import after opening keeps work, marks stale, changes left', () => {
+    let s = savePlan(withPos(), { date: D }, 'u');
+    s = toggleCheck(s, { date: D, productId: 'A', checked: true }, 'u');
+    s = buy(s, 'B', 1);
+    s = saveOpening(s, { date: D }, 'u');
+    expect(s.rounds[D].openingStale).toBe(false);
+    const before = s.rounds[D];
+    const parsed = { location: 'L', header: [], rows: s.products.map((p) => ({ sku: p.sku, handle: p.handle, name: p.name,
+      category: p.category, cost: 0, tracked: true, inStock: 99, raw: {} })) };
+    const s2 = applyPosImport(s, D, parsed, 'again.csv', 'u');
+    const after = s2.rounds[D];
+    expect(after.posImport!.rows.map((r) => r.left)).toEqual([99, 99, 99]);
+    expect(after.posImport!.rows.map((r) => r.left)).not.toEqual(before.posImport!.rows.map((r) => r.left));
+    expect(after.plan).toEqual(before.plan);
+    expect(after.planSaved).toEqual(before.planSaved);
+    expect(after.checks).toEqual(before.checks);
+    expect(after.purchases).toEqual(before.purchases);
+    expect(after.openingStale).toBe(true);
+    expect(roundStatus(after)).toBe('reviewOpening');
+  });
+  it('setOverride rejects unknown product', () => {
+    expect(() => setOverride(withPos(), { date: D, productId: 'zz', qty: 1, reason: 'x' }, 'u')).toThrow('ไม่พบสินค้า');
   });
 });
