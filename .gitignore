@@ -8,3 +8,10 @@ test-output/
 coverage/
 .DS_Store
 .tmp/
+
+# app-test-kit
+.app-test-kit/report.json
+.app-test-kit/test-results/
+.app-test-kit/*.bak
+.app-test-kit/*.tmp
+.app-test-kit/auth/

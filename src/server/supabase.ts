@@ -33,6 +33,9 @@ const toMember = (r: MemberRow): Member => ({
   active: r.active,
 });
 
+/** Foreign keys that point at auth.users (see supabase/migrations). */
+const USER_FKEY = /_(user_id|updated_by|actor_id|uploaded_by)_fkey/;
+
 function check<T>(
   res: { data: T; error: { message: string; code?: string } | null },
   what: string,
@@ -40,6 +43,10 @@ function check<T>(
   if (res.error) {
     if (res.error.code === '42501') throw new HttpError(403, 'forbidden', 'ไม่มีสิทธิ์ทำรายการนี้');
     if (res.error.code === '23505') throw new HttpError(409, 'duplicate', 'ข้อมูลซ้ำกับที่มีอยู่');
+    // FK to auth.users failed: the JWT is still valid (verified locally via JWKS) but its user
+    // was deleted, e.g. after `supabase db reset` or an admin removing the account.
+    if (res.error.code === '23503' && USER_FKEY.test(res.error.message))
+      throw new HttpError(401, 'unauthorized', 'บัญชีนี้ไม่มีอยู่แล้ว กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่');
     throw new Error(`${what}: ${res.error.message}`);
   }
   return res.data;
