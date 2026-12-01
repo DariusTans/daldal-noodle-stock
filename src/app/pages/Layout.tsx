@@ -1,9 +1,31 @@
 /** App shell: brand, nav (top on desktop, bottom bar on mobile), shop switcher, user menu. */
-import { BanknoteIcon, LayoutDashboardIcon, PackagePlusIcon, SettingsIcon } from 'lucide-react';
-import type { ComponentType } from 'react';
+import {
+  BanknoteIcon,
+  LayoutDashboardIcon,
+  PackagePlusIcon,
+  SettingsIcon,
+  UserIcon,
+} from 'lucide-react';
+import { useState, type ComponentType } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/app/components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/app/components/ui/sheet';
 import {
   Select,
   SelectContent,
@@ -62,7 +84,7 @@ export function ShopLayout() {
 }
 
 function Frame() {
-  const { shopId, state } = useShop();
+  const { shopId, state, me } = useShop();
   return (
     <div className="min-h-dvh">
       <a
@@ -76,7 +98,9 @@ function Frame() {
           <NavLink to={`/s/${shopId}`} className="shrink-0 text-lg font-bold tracking-wide">
             DALDAL<span className="text-primary">●</span>
           </NavLink>
-          <ShopSwitcher />
+          <span className="hidden min-w-0 truncate text-sm text-muted-foreground md:block">
+            {me.shopName}
+          </span>
           {state.demo && (
             <Badge variant="pending" className="shrink-0">
               ข้อมูลจำลอง
@@ -126,11 +150,10 @@ function ShopSwitcher() {
   const { shopId, me } = useShop();
   const memberships = useMemberships().data?.memberships ?? [];
   const navigate = useNavigate();
-  if (memberships.length < 2)
-    return <span className="min-w-0 truncate text-sm text-muted-foreground">{me.shopName}</span>;
+  if (memberships.length < 2) return <p className="text-sm text-muted-foreground">{me.shopName}</p>;
   return (
     <Select value={shopId} onValueChange={(id) => navigate(`/s/${id}`)}>
-      <SelectTrigger aria-label="เลือกร้าน" className="h-9 min-w-0 max-w-40">
+      <SelectTrigger aria-label="เลือกร้าน" className="w-full">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -144,59 +167,92 @@ function ShopSwitcher() {
   );
 }
 
-/** Demo: switch between the sample people. Cloud: show who is signed in, and sign out. */
+/** Secondary controls live in a sheet so the 390px header stays small. */
 function UserMenu() {
   const { backend, identity, mode, setMode } = useBackend();
   const { me } = useShop();
   const navigate = useNavigate();
-  if (mode === 'demo') {
-    const demo = backend as DemoBackend;
-    return (
-      <div className="flex items-center gap-1">
-        <Select value={identity?.email} onValueChange={(e) => demo.switchTo(e as DemoPerson)}>
-          <SelectTrigger aria-label="สลับผู้ใช้ตัวอย่าง" className="h-9 w-auto max-w-32">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DEMO_PEOPLE.map((p) => (
-              <SelectItem key={p.email} value={p.email}>
-                {roleName(p.role)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button variant="ghost" size="sm" onClick={() => void demo.reset()}>
-          รีเซ็ต
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="hidden sm:inline-flex"
-          onClick={() => {
-            setMode('cloud');
-            navigate('/login');
-          }}
-        >
-          ออก
-        </Button>
-      </div>
-    );
-  }
+  const [open, setOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const demo = backend as DemoBackend;
   return (
-    <div className="flex items-center gap-2">
-      <span className="hidden text-sm sm:inline">
-        {me.displayName} · {roleName(me.role)}
-      </span>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={async () => {
-          await backend.signOut();
-          navigate('/login');
-        }}
-      >
-        ออกจากระบบ
-      </Button>
-    </div>
+    <>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="เมนูผู้ใช้">
+            <UserIcon />
+          </Button>
+        </SheetTrigger>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>{me.displayName}</SheetTitle>
+            <SheetDescription>{roleName(me.role)}</SheetDescription>
+          </SheetHeader>
+          <div className="grid gap-4 px-4">
+            <ShopSwitcher />
+            {mode === 'demo' ? (
+              <>
+                <Select
+                  value={identity?.email}
+                  onValueChange={(e) => demo.switchTo(e as DemoPerson)}
+                >
+                  <SelectTrigger aria-label="สลับผู้ใช้ตัวอย่าง" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DEMO_PEOPLE.map((p) => (
+                      <SelectItem key={p.email} value={p.email}>
+                        {roleName(p.role)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" onClick={() => setConfirmReset(true)}>
+                  รีเซ็ตข้อมูลตัวอย่าง
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setOpen(false);
+                    setMode('cloud');
+                    navigate('/login');
+                  }}
+                >
+                  ออกจากโหมดทดลอง
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  await backend.signOut();
+                  navigate('/login');
+                }}
+              >
+                ออกจากระบบ
+              </Button>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+      <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>รีเซ็ตข้อมูลตัวอย่าง?</DialogTitle>
+            <DialogDescription>
+              ข้อมูลทดลองที่แก้ไขไว้ในเบราว์เซอร์นี้จะถูกลบและกลับเป็นข้อมูลตั้งต้น
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmReset(false)}>
+              ยกเลิก
+            </Button>
+            <Button variant="destructive" onClick={() => void demo.reset()}>
+              รีเซ็ต
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

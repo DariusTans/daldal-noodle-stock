@@ -225,9 +225,9 @@ export function NewShopPage() {
               maxLength={80}
             />
             <div className="grid gap-1.5">
-              <Label>เริ่มจาก</Label>
+              <Label htmlFor="f-template">เริ่มจาก</Label>
               <Select value={template} onValueChange={(v) => setTemplate(v as ShopTemplate)}>
-                <SelectTrigger aria-label="เริ่มจาก" className="w-full">
+                <SelectTrigger id="f-template" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
