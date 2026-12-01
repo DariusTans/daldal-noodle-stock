@@ -61,7 +61,7 @@ export function Overview() {
           <CardHeader><CardTitle><h2>ถึงกำหนดจ่าย</h2></CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <p className="text-3xl font-semibold">{due}</p>
-            <Button size="sm" variant="outline" asChild><Link to={`${base}/money?status=due`}>ดูรายการจ่าย</Link></Button>
+            <Button size="sm" variant="outline" asChild><Link to={`${base}/money?status=due&overdue=1`}>ดูรายการจ่าย</Link></Button>
           </CardContent>
         </Card>
         <Card>

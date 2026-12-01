@@ -37,6 +37,11 @@ export function useCsvExport(): { start: (date: string) => void; dialog: ReactNo
             ไฟล์จะใช้ยอดเปิดร้านที่บันทึกไว้ของรอบ {date ? fmtDate(date) : ''}
           </DialogDescription>
         </DialogHeader>
+        {date && date !== Object.keys(state.rounds).sort().at(-1) && (
+          <p role="status" className="rounded-md border border-warning/40 bg-warning/10 p-2 text-sm">
+            รอบนี้ไม่ใช่รอบล่าสุด การนำเข้า POS จะย้อนยอดเป็นของวันที่ {fmtDate(date)}
+          </p>
+        )}
         <ErrorText text={error ?? exp.error} />
         <DialogFooter>
           <Button onClick={doExport} disabled={exp.pending}>ดาวน์โหลด CSV</Button>

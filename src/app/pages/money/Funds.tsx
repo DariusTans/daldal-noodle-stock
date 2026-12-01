@@ -36,7 +36,7 @@ export function Funds() {
     setErr(null);
     if (balance === '' || !Number.isFinite(Number(balance))) return setErr('กรอกยอดคงเหลือใหม่');
     if (!reason.trim()) return setErr('ต้องระบุเหตุผลที่ปรับยอด');
-    if (await act.run('adjustFund', { fundId: fund.id, balance: toSatang(Number(balance)), reason }, 'บันทึกยอดแล้ว'))
+    if (await act.run('adjustFund', { fundId: fund.id, balance: toSatang(Number(balance)), from: fund.balance, reason }, 'บันทึกยอดแล้ว'))
       setFund(null);
   };
   return (

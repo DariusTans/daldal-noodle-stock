@@ -58,7 +58,12 @@ export function StepOpening({ round, onDone }: { round: Round; onDone: () => voi
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.productId}>
-                <TableCell className="whitespace-normal">{prod(r.productId)?.name}</TableCell>
+                <TableCell className="whitespace-normal">
+                  {prod(r.productId)?.name}
+                  {!round.posImport?.rows.some((x) => x.productId === r.productId) && (
+                    <span className="ml-2 rounded border px-1.5 py-0.5 text-xs text-muted-foreground">ไม่อยู่ในไฟล์ POS ล่าสุด</span>
+                  )}
+                </TableCell>
                 <TableCell className="text-right">{fmtQty(r.computed, prod(r.productId)?.posUnit)}</TableCell>
                 <TableCell className="text-right">
                   {fmtQty(r.qty)}

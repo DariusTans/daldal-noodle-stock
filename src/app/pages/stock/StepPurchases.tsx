@@ -11,7 +11,7 @@ import { Label } from '@/app/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
 import { fmtQty, moneyInput } from '../../lib/format';
 import { useAction, useBackend, useShop } from '../../state';
-import { ErrorText, NativeSelect } from './common';
+import { ErrorText, EvidenceLink, NativeSelect } from './common';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -22,6 +22,7 @@ interface Form {
   vendorId: string;
   qty: string;
   amount: string;
+  evidenceId: string | null;
   evidenceName: string | null;
   requestId: string | null;
 }
@@ -35,6 +36,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
   const [file, setFile] = useState<File | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
   const date = round.date;
   const products = state.products.filter((p) => p.active);
   const name = (id: string) => state.products.find((p) => p.id === id)?.name ?? id;
@@ -50,6 +52,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
       vendorId: p?.defaultVendorId ?? state.vendors[0]?.id ?? '',
       qty: '',
       amount: '',
+      evidenceId: null,
       evidenceName: null,
       requestId: null,
     });
@@ -64,6 +67,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
       vendorId: pu.vendorId,
       qty: String(pu.qty),
       amount: moneyInput(pu.amount),
+      evidenceId: pu.evidenceId,
       evidenceName: pu.evidenceName,
       requestId: pu.requestId,
     });
@@ -111,7 +115,10 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
   };
   const remove = async () => {
     if (form?.id && (await act.run('deletePurchase', { date, purchaseId: form.id }, 'ลบรายการแล้ว')))
+      {
+      setConfirmDel(false);
       setForm(null);
+    } else setConfirmDel(false);
   };
 
   return (
@@ -131,6 +138,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
                     <TableHead>ร้าน</TableHead>
                     <TableHead className="text-right">จำนวน</TableHead>
                     <TableHead className="text-right">ยอด (บาท)</TableHead>
+                    <TableHead>หลักฐาน</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -141,6 +149,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
                       <TableCell className="whitespace-normal">{vendor(pu.vendorId)}</TableCell>
                       <TableCell className="text-right">{fmtQty(pu.qty)}</TableCell>
                       <TableCell className="text-right">{formatBaht(pu.amount)}</TableCell>
+                      <TableCell className="whitespace-normal"><EvidenceLink evidenceId={pu.evidenceId} name={pu.evidenceName} /></TableCell>
                       <TableCell className="text-right">
                         <Button size="sm" variant="outline" onClick={() => openEdit(pu)}>เปิดบิล</Button>
                       </TableCell>
@@ -197,7 +206,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
                 <Label htmlFor="pu-file">แนบหลักฐาน</Label>
                 <Input id="pu-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => pickFile(e.target.files?.[0])} />
                 {form.evidenceName && !file && (
-                  <p className="text-xs text-muted-foreground">แนบแล้ว: {form.evidenceName}</p>
+                  <p className="text-xs text-muted-foreground">แนบแล้ว: <EvidenceLink evidenceId={form.evidenceId} name={form.evidenceName} /></p>
                 )}
               </div>
               <ErrorText text={localError ?? act.error} />
@@ -215,10 +224,24 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
                     สร้างคำขอจ่าย
                   </Button>
                 )}
-                <Button variant="destructive" onClick={remove} disabled={act.pending}>ลบ</Button>
+                <Button variant="destructive" onClick={() => setConfirmDel(true)} disabled={act.pending}>ลบ</Button>
               </>
             )}
             <Button onClick={submit} disabled={busy || act.pending}>ยืนยันข้อมูลบิล</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmDel} onOpenChange={setConfirmDel}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>ลบบิลนี้?</DialogTitle>
+            <DialogDescription>ลบแล้วกู้คืนไม่ได้ ยอดเปิดร้านต้องตรวจใหม่</DialogDescription>
+          </DialogHeader>
+          <ErrorText text={act.error} />
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmDel(false)}>ยกเลิก</Button>
+            <Button variant="destructive" onClick={remove} disabled={act.pending}>ยืนยันลบ</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

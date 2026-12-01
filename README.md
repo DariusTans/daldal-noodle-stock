@@ -54,6 +54,12 @@ npm run db:push    # ส่ง migrations ขึ้นโปรเจกต์�
 
 **ก่อน deploy v2 ต้องรัน `npm run db:push`** เพื่อใช้ migration `20261201000100_schema_v7.sql` (ให้ `shop_state` รับเอกสาร schemaVersion 7) ถ้าไม่รัน การสร้างร้านและทุกการบันทึกบน cloud จะล้มเหลว เอกสารร้านรุ่น v1 (schemaVersion 6) จะถูกแทนที่ด้วยเอกสาร v7 ว่างในการเขียนครั้งแรก
 
+**สำรองข้อมูลก่อน deploy v2** เพราะเอกสารรุ่น v1 จะถูกโหลดเป็น v7 ว่าง ให้ dump ตาราง `shop_state` เก็บไว้ก่อน เช่น `pg_dump --data-only --table=public.shop_state "$DATABASE_URL" > shop_state-backup.sql` (ใช้ connection string ของโปรเจกต์ Supabase)
+
+### ข้อจำกัดที่รู้แล้ว
+
+- ระบบโหลดเอกสารของร้านทั้งก้อนทุกครั้งที่เปิดหรือบันทึก เมื่อใช้งานประมาณ 1 รอบต่อวัน เอกสารจะโตจนใกล้ขีดจำกัดขนาด response ของ Vercel (ราว 4.5 MB) ในเวลาประมาณ 9 เดือน ต้องตัดข้อมูลเก่าหรือแยกเอกสารก่อนถึงตอนนั้น
+
 ตาราง: `shops`, `shop_members` (owner/manager/staff + `display_name`), `shop_state` (เอกสารร้าน jsonb + `revision`), `audit_log` (append-only), `idempotency_keys`, `evidence` + bucket `evidence` (private) การเขียนทุกอย่างผ่าน `/api` ด้วย service role: `commit_shop_action()` ตรวจสมาชิก → compare-and-swap ด้วย `revision` → audit → idempotency ใน transaction เดียว
 
 ## API (`api/` → `src/server`)

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { REQUEST_STATUS_LABEL, formatBaht, type RequestStatus } from '@/domain';
 import { Badge } from '@/app/components/ui/badge';
@@ -6,6 +6,7 @@ import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { fmtDate, fmtDateTime } from '../../lib/format';
 import { useShop } from '../../state';
+import { EvidenceLink } from '../stock/common';
 import { ApproveDialog, PayDialog, RequestFormDialog, ReturnDialog } from './dialogs';
 
 const NEXT: Record<RequestStatus, string> = {
@@ -15,7 +16,7 @@ const NEXT: Record<RequestStatus, string> = {
   paid: 'เสร็จสิ้น',
 };
 
-const Row = ({ k, v }: { k: string; v: string }) => (
+const Row = ({ k, v }: { k: string; v: ReactNode }) => (
   <div className="flex justify-between gap-4 border-b py-2 text-sm last:border-0">
     <dt className="text-muted-foreground">{k}</dt>
     <dd className="text-right break-words">{v}</dd>
@@ -34,6 +35,9 @@ export function RequestDetail() {
       </p>
     );
   const close = () => setDlg(null);
+  const bill = q.purchaseRef
+    ? state.rounds[q.purchaseRef.round]?.purchases.find((x) => x.id === q.purchaseRef!.purchaseId)
+    : undefined;
   const fundName = (fid: string) => state.funds.find((f) => f.id === fid)?.name ?? fid;
   return (
     <section className="space-y-4">
@@ -49,12 +53,15 @@ export function RequestDetail() {
             <Row k="ผู้รับเงิน / ร้านค้า" v={q.payee} />
             <Row k="จำนวนเงิน" v={`${formatBaht(q.amount)} บาท`} />
             <Row k="กำหนดจ่าย" v={fmtDate(q.due)} />
+            {bill?.evidenceName && (
+              <Row k="หลักฐานบิลซื้อ" v={<EvidenceLink evidenceId={bill.evidenceId} name={bill.evidenceName} />} />
+            )}
             {q.returnReason && <Row k="เหตุผลที่ส่งกลับ" v={q.returnReason} />}
             {q.paid && (
               <>
                 <Row k="วันที่จ่าย" v={fmtDate(q.paid.date)} />
                 <Row k="จ่ายจากกอง" v={fundName(q.paid.fundId)} />
-                <Row k="หลักฐานจ่าย" v={q.paid.evidenceName} />
+                <Row k="หลักฐานจ่าย" v={<EvidenceLink evidenceId={q.paid.evidenceId} name={q.paid.evidenceName} />} />
               </>
             )}
           </dl>

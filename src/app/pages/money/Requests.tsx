@@ -5,7 +5,7 @@ import { REQUEST_STATUS_LABEL, formatBaht, type RequestStatus } from '@/domain';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
-import { fmtDate } from '../../lib/format';
+import { fmtDate, todayBangkok } from '../../lib/format';
 import { useShop } from '../../state';
 import { RequestFormDialog, type PurchaseRefInit } from './dialogs';
 import { MoneyTabs } from './MoneyTabs';
@@ -17,6 +17,7 @@ export function Requests() {
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const status = sp.get('status') as RequestStatus | null;
+  const overdue = sp.get('overdue') === '1' && status === 'due';
   const fromPurchase = sp.get('fromPurchase');
   const [creating, setCreating] = useState(false);
 
@@ -48,11 +49,13 @@ export function Requests() {
     const n = new URLSearchParams(sp);
     if (s) n.set('status', s);
     else n.delete('status');
+    n.delete('overdue');
     setSp(n, { replace: true });
   };
 
   const rows = [...state.requests]
     .filter((q) => !status || q.status === status)
+    .filter((q) => !overdue || q.due <= todayBangkok())
     .sort((a, b) => a.due.localeCompare(b.due) || b.code.localeCompare(a.code));
 
   return (
@@ -62,6 +65,7 @@ export function Requests() {
         <Button onClick={() => setCreating(true)}><PlusIcon /> สร้างคำขอจ่าย</Button>
       </div>
       <MoneyTabs current="requests" />
+      {overdue && <p className="text-sm text-muted-foreground">แสดงเฉพาะรายการที่ถึงกำหนดจ่ายแล้ว</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label="กรองสถานะ">
         <Button size="sm" variant={!status ? 'default' : 'outline'} aria-pressed={!status} onClick={() => setStatus(null)}>ทั้งหมด</Button>
         {STATUSES.map((s) => (

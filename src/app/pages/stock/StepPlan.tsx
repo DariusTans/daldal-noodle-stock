@@ -29,11 +29,15 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
   const date = round.date;
 
   const rows = useMemo(
-    () =>
-      (round.posImport?.rows ?? []).flatMap((r) => {
+    () => {
+      const all = (round.posImport?.rows ?? []).flatMap((r) => {
         const p = state.products.find((x) => x.id === r.productId);
         return p ? [{ p, left: r.left }] : [];
-      }),
+      });
+      const want = (x: { p: (typeof all)[number]['p']; left: number }) => planQty(round, x.p, x.left) > 0;
+      // rows to buy first; both groups keep POS-file order
+      return [...all.filter(want), ...all.filter((x) => !want(x))];
+    },
     [round, state.products],
   );
 

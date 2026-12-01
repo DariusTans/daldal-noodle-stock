@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -168,14 +169,16 @@ export function useAction() {
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Serialise runs so rapid clicks queue up instead of racing on a stale revision (false 409).
+  const inflight = useRef(0);
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
 
-  const run = useCallback(
+  const runNow = useCallback(
     async <T extends ActionType>(
       type: T,
       payload: ActionPayload<T>,
       success?: string,
     ): Promise<boolean> => {
-      setPending(true);
       setError(null);
       const key = crypto.randomUUID();
       try {
@@ -208,11 +211,21 @@ export function useAction() {
         } else if (e instanceof ApiError) setError(e.message);
         else setError('เชื่อมต่อระบบไม่ได้ กรุณาตรวจอินเทอร์เน็ตแล้วลองใหม่');
         return false;
-      } finally {
-        setPending(false);
       }
     },
     [api, shopId, view.revision, me.userId, qc, toast],
+  );
+  const run = useCallback(
+    <T extends ActionType>(type: T, payload: ActionPayload<T>, success?: string): Promise<boolean> => {
+      inflight.current++;
+      setPending(true);
+      const next = chain.current.then(() => runNow(type, payload, success)).finally(() => {
+        if (--inflight.current === 0) setPending(false);
+      });
+      chain.current = next.catch(() => undefined);
+      return next;
+    },
+    [runNow],
   );
   return { run, pending, error, setError };
 }
