@@ -3,6 +3,9 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { Gate, LoginPage, NewShopPage } from './pages/Entry';
 import { ShopLayout } from './pages/Layout';
 import { Placeholder } from './pages/Placeholder';
+import { Funds } from './pages/money/Funds';
+import { RequestDetail } from './pages/money/RequestDetail';
+import { Requests } from './pages/money/Requests';
 import { Round } from './pages/stock/Round';
 import { RoundList } from './pages/stock/RoundList';
 import { BackendProvider, ToastProvider } from './state';
@@ -22,9 +25,9 @@ const router = createBrowserRouter([
       { index: true, element: <Placeholder title="ภาพรวม" /> },
       { path: 'stock', element: <RoundList /> },
       { path: 'stock/:date', element: <Round /> },
-      { path: 'money', element: <Placeholder title="เงินร้าน" /> },
-      { path: 'money/requests/:id', element: <Placeholder title="คำขอจ่ายเงิน" /> },
-      { path: 'money/funds', element: <Placeholder title="กองเงิน" /> },
+      { path: 'money', element: <Requests /> },
+      { path: 'money/requests/:id', element: <RequestDetail /> },
+      { path: 'money/funds', element: <Funds /> },
       { path: 'settings', element: <Placeholder title="ตั้งค่า" /> },
       { path: '*', element: <Navigate to=".." replace /> },
     ],
