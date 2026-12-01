@@ -4,6 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 const SERVER_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SITE_URL', 'ALLOW_SHOP_CREATION'];
 
@@ -58,7 +59,7 @@ function devApi(mode: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), devApi(mode)],
+  plugins: [react(), tailwindcss(), devApi(mode)],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5173 },
   // main chunk = react + router + query + domain rules (~150 KB gzip); backends are lazy chunks

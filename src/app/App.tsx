@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { Gate, LoginPage, NewShopPage } from './pages/Entry';
 import { ShopLayout } from './pages/Layout';
+import { Placeholder } from './pages/Placeholder';
 import { BackendProvider, ToastProvider } from './state';
 
 const queryClient = new QueryClient({
@@ -12,7 +13,20 @@ const router = createBrowserRouter([
   { path: '/', element: <Gate /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/new-shop', element: <NewShopPage /> },
-  { path: '/s/:shopId/:page?', element: <ShopLayout /> },
+  {
+    path: '/s/:shopId',
+    element: <ShopLayout />,
+    children: [
+      { index: true, element: <Placeholder title="ภาพรวม" /> },
+      { path: 'stock', element: <Placeholder title="เติมสต็อก" /> },
+      { path: 'stock/:date', element: <Placeholder title="รอบเติมสต็อก" /> },
+      { path: 'money', element: <Placeholder title="เงินร้าน" /> },
+      { path: 'money/requests/:id', element: <Placeholder title="คำขอจ่ายเงิน" /> },
+      { path: 'money/funds', element: <Placeholder title="กองเงิน" /> },
+      { path: 'settings', element: <Placeholder title="ตั้งค่า" /> },
+      { path: '*', element: <Navigate to=".." replace /> },
+    ],
+  },
   { path: '*', element: <Navigate to="/" replace /> },
 ]);
 

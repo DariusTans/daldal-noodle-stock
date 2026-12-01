@@ -2,7 +2,8 @@
  * Typed client for the /api contract (src/server/app.ts). Works the same against the cloud
  * backend (fetch → Vercel) and the offline demo (in-browser app), via a Transport.
  */
-import type { DateRange, Report, ReportKind, Role, ShopState } from '@/domain';
+import type { ShopState } from '@/domain';
+import type { Role } from '@/server/view';
 import type { ActionPayload, ActionType } from '@/server/actions';
 
 export type Transport = (req: Request) => Promise<Response>;
@@ -26,7 +27,7 @@ export class ApiError extends Error {
 export interface StateView {
   revision: number;
   role: Role;
-  redacted: boolean;
+  redacted: false;
   state: ShopState;
   replayed?: boolean;
   unchanged?: boolean;
@@ -48,7 +49,7 @@ export interface MemberInfo {
   active: boolean;
 }
 
-export type ShopTemplate = 'blank' | 'starter' | 'demo';
+export type ShopTemplate = 'blank' | 'demo';
 
 export function createApi(transport: Transport, uploader: Uploader) {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -96,10 +97,6 @@ export function createApi(transport: Transport, uploader: Uploader) {
         baseRevision,
         idempotencyKey,
       }),
-    report: (shopId: string, range: Partial<DateRange>) =>
-      call<Report>('GET', '/api/report' + q({ shop: shopId, ...range })),
-    reportCsv: (shopId: string, range: Partial<DateRange>, kind: ReportKind) =>
-      call<string>('GET', '/api/report' + q({ shop: shopId, ...range, kind })),
     /** Hash → request signed upload → put the file. Returns the evidence id for saveExpense. */
     async uploadEvidence(shopId: string, file: File): Promise<string> {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -115,8 +112,6 @@ export function createApi(transport: Transport, uploader: Uploader) {
     },
     evidenceUrl: (shopId: string, id: string) =>
       call<{ url: string; name: string }>('GET', '/api/evidence' + q({ shop: shopId, id })),
-    importBackup: (shopId: string, backup: unknown, baseRevision: number) =>
-      call<StateView>('POST', '/api/import', { shopId, backup, baseRevision }),
     members: (shopId: string) =>
       call<{ members: MemberInfo[] }>('GET', '/api/members' + q({ shop: shopId })),
     invite: (shopId: string, body: { email: string; displayName: string; role: Role }) =>

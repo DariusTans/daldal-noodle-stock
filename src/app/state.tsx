@@ -9,14 +9,16 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { can, type Action, type ShopState } from '@/domain';
+import { toast as sonner } from 'sonner';
+import type { ShopState } from '@/domain';
 import type { ActionPayload, ActionType } from '@/server/actions';
 import { ApiError, type MemberInfo, type Membership, type StateView } from './lib/api';
+import { Toaster } from './components/ui/sonner';
 import { cloudConfigured, loadBackend, type Backend } from './lib/backend';
 
 // ── Backend (cloud | demo) ───────────────────────────────────────────
 type Mode = 'cloud' | 'demo';
-const MODE_KEY = 'daldal-v1-mode';
+const MODE_KEY = 'daldal-v2-mode';
 interface BackendCtx {
   backend: Backend;
   mode: Mode;
@@ -48,9 +50,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   );
   if (!backend)
     return (
-      <main>
-        <div className="empty">กำลังเริ่มระบบ…</div>
-      </main>
+      <main className="p-8 text-center text-muted-foreground">กำลังเริ่มระบบ…</main>
     );
   return (
     <BackendContext.Provider value={{ backend, mode, setMode }}>{children}</BackendContext.Provider>
@@ -82,26 +82,17 @@ type ToastTone = 'success' | 'warning' | 'error';
 const ToastContext = createContext<(message: string, tone?: ToastTone) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
-/** Legacy #toast: one message at a time, bottom centre. */
+/** Thin wrapper over sonner so pages keep calling useToast()(message, tone). */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [item, setItem] = useState<{ id: number; message: string; tone: ToastTone } | null>(null);
   const push = useCallback((message: string, tone: ToastTone = 'success') => {
-    const id = Date.now() + Math.random();
-    setItem({ id, message, tone });
-    setTimeout(() => setItem((x) => (x?.id === id ? null : x)), 4500);
+    if (tone === 'error') sonner.error(message);
+    else if (tone === 'warning') sonner.warning(message);
+    else sonner.success(message);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div
-        id="toast"
-        role="status"
-        aria-live="polite"
-        data-tone={item?.tone}
-        className={item ? 'show' : undefined}
-      >
-        {item?.message}
-      </div>
+      <Toaster position="bottom-center" />
     </ToastContext.Provider>
   );
 }
@@ -113,7 +104,6 @@ interface ShopCtx {
   view: StateView;
   state: ShopState;
   members: MemberInfo[];
-  can(action: Action): boolean;
 }
 const ShopContext = createContext<ShopCtx | null>(null);
 
@@ -151,7 +141,7 @@ export function ShopProvider({
   children: ReactNode;
 }) {
   const value = useMemo<ShopCtx>(
-    () => ({ shopId, me, view, state: view.state, members, can: (a) => can(me.role, a) }),
+    () => ({ shopId, me, view, state: view.state, members }),
     [shopId, me, view, members],
   );
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
