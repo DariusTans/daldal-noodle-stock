@@ -1,0 +1,227 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { toSatang, formatBaht, type Purchase, type Round } from '@/domain';
+import { Button } from '@/app/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/app/components/ui/dialog';
+import { Input } from '@/app/components/ui/input';
+import { Label } from '@/app/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
+import { fmtQty, moneyInput } from '../../lib/format';
+import { useAction, useBackend, useShop } from '../../state';
+import { ErrorText, NativeSelect } from './common';
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+interface Form {
+  id?: string;
+  productId: string;
+  vendorId: string;
+  qty: string;
+  amount: string;
+  evidenceName: string | null;
+  requestId: string | null;
+}
+
+export function StepPurchases({ round, onNext }: { round: Round; onNext: () => void }) {
+  const { shopId, state } = useShop();
+  const { api } = useBackend();
+  const nav = useNavigate();
+  const act = useAction();
+  const [form, setForm] = useState<Form | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const date = round.date;
+  const products = state.products.filter((p) => p.active);
+  const name = (id: string) => state.products.find((p) => p.id === id)?.name ?? id;
+  const vendor = (id: string) => state.vendors.find((v) => v.id === id)?.name ?? id;
+
+  const openNew = () => {
+    act.setError(null);
+    setLocalError(null);
+    setFile(null);
+    const p = products[0];
+    setForm({
+      productId: p?.id ?? '',
+      vendorId: p?.defaultVendorId ?? state.vendors[0]?.id ?? '',
+      qty: '',
+      amount: '',
+      evidenceName: null,
+      requestId: null,
+    });
+  };
+  const openEdit = (pu: Purchase) => {
+    act.setError(null);
+    setLocalError(null);
+    setFile(null);
+    setForm({
+      id: pu.id,
+      productId: pu.productId,
+      vendorId: pu.vendorId,
+      qty: String(pu.qty),
+      amount: moneyInput(pu.amount),
+      evidenceName: pu.evidenceName,
+      requestId: pu.requestId,
+    });
+  };
+  const set = (patch: Partial<Form>) => setForm((f) => (f ? { ...f, ...patch } : f));
+  const unit = state.products.find((p) => p.id === form?.productId)?.buyUnit ?? '';
+
+  const pickFile = (f: File | undefined) => {
+    setLocalError(null);
+    if (!f) return setFile(null);
+    if (!TYPES.includes(f.type)) return setLocalError('แนบได้เฉพาะรูป JPG, PNG, WebP หรือ PDF');
+    if (f.size > MAX_BYTES) return setLocalError('ไฟล์ใหญ่เกิน 5 MB');
+    setFile(f);
+  };
+
+  const submit = async () => {
+    if (!form) return;
+    setLocalError(null);
+    const qty = Number(form.qty);
+    const baht = Number(form.amount);
+    if (!(qty > 0)) return setLocalError('จำนวนซื้อต้องมากกว่า 0');
+    if (form.amount === '' || !(baht >= 0)) return setLocalError('กรอกยอดเงินในบิล');
+    setBusy(true);
+    try {
+      const evidenceId = file ? await api.uploadEvidence(shopId, file) : undefined;
+      const ok = await act.run(
+        'savePurchase',
+        {
+          date,
+          id: form.id,
+          productId: form.productId,
+          vendorId: form.vendorId,
+          qty,
+          amount: toSatang(baht),
+          ...(evidenceId ? { evidenceId } : {}),
+        },
+        'บันทึกบิลแล้ว',
+      );
+      if (ok) setForm(null);
+    } catch (e) {
+      setLocalError(e instanceof Error ? e.message : 'อัปโหลดไฟล์ไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (form?.id && (await act.run('deletePurchase', { date, purchaseId: form.id }, 'ลบรายการแล้ว')))
+      setForm(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>ของที่ซื้อจริง</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Button onClick={openNew}>กรอกของที่ซื้อ</Button>
+          {round.purchases.length > 0 && (
+            <div className="overflow-x-auto rounded-lg border">
+              <Table className="min-w-[480px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>สินค้า</TableHead>
+                    <TableHead>ร้าน</TableHead>
+                    <TableHead className="text-right">จำนวน</TableHead>
+                    <TableHead className="text-right">ยอด (บาท)</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {round.purchases.map((pu) => (
+                    <TableRow key={pu.id}>
+                      <TableCell className="whitespace-normal">{name(pu.productId)}</TableCell>
+                      <TableCell className="whitespace-normal">{vendor(pu.vendorId)}</TableCell>
+                      <TableCell className="text-right">{fmtQty(pu.qty)}</TableCell>
+                      <TableCell className="text-right">{formatBaht(pu.amount)}</TableCell>
+                      <TableCell className="text-right">
+                        <Button size="sm" variant="outline" onClick={() => openEdit(pu)}>เปิดบิล</Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      <Button onClick={onNext} disabled={round.purchases.length === 0}>ตรวจยอดเปิดร้าน</Button>
+
+      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{form?.id ? 'บิลที่ซื้อ' : 'กรอกของที่ซื้อ'}</DialogTitle>
+            <DialogDescription>ใส่จำนวนในหน่วยที่ซื้อ ยอดเงินเป็นบาท</DialogDescription>
+          </DialogHeader>
+          {form && (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="pu-product">สินค้า / หน่วยซื้อ</Label>
+                <NativeSelect
+                  id="pu-product"
+                  value={form.productId}
+                  onChange={(e) => {
+                    const p = state.products.find((x) => x.id === e.target.value);
+                    set({ productId: e.target.value, vendorId: p?.defaultVendorId ?? form.vendorId });
+                  }}
+                >
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({p.buyUnit})</option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pu-vendor">ร้านที่ซื้อ</Label>
+                <NativeSelect id="pu-vendor" value={form.vendorId} onChange={(e) => set({ vendorId: e.target.value })}>
+                  {state.vendors.map((v) => (
+                    <option key={v.id} value={v.id}>{v.name}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pu-qty">จำนวนซื้อจริง{unit ? ` (${unit})` : ''}</Label>
+                <Input id="pu-qty" type="number" min="0" step="any" inputMode="decimal" value={form.qty} onChange={(e) => set({ qty: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pu-amount">ยอดเงินในบิล (บาท)</Label>
+                <Input id="pu-amount" type="number" min="0" step="0.01" inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pu-file">แนบหลักฐาน</Label>
+                <Input id="pu-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => pickFile(e.target.files?.[0])} />
+                {form.evidenceName && !file && (
+                  <p className="text-xs text-muted-foreground">แนบแล้ว: {form.evidenceName}</p>
+                )}
+              </div>
+              <ErrorText text={localError ?? act.error} />
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            {form?.id && (
+              <>
+                {form.requestId ? (
+                  <Button variant="outline" onClick={() => nav(`/s/${shopId}/money/requests/${form.requestId}`)}>
+                    ดูคำขอจ่าย
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => nav(`/s/${shopId}/money?fromPurchase=${date}:${form.id}`)}>
+                    สร้างคำขอจ่าย
+                  </Button>
+                )}
+                <Button variant="destructive" onClick={remove} disabled={act.pending}>ลบ</Button>
+              </>
+            )}
+            <Button onClick={submit} disabled={busy || act.pending}>ยืนยันข้อมูลบิล</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
