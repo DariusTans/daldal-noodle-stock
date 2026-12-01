@@ -1,0 +1,89 @@
+import type { FundId, PayRequest, RequestStatus, ShopState } from './types.js';
+import { fail, formatBaht, mutation } from './util.js';
+import { nowIso, uid } from './runtime.js';
+import { changeFund } from './funds.js';
+
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
+  review: 'รออนุมัติ', due: 'รอจ่าย', paid: 'จ่ายแล้ว', returned: 'ส่งกลับแก้ไข',
+};
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function getRequest(s: ShopState, id: string): PayRequest {
+  return s.requests.find((q) => q.id === id) ?? fail('ไม่พบคำขอจ่าย');
+}
+function need(q: PayRequest, ...allowed: RequestStatus[]): void {
+  if (!allowed.includes(q.status)) fail(`สถานะคำขอไม่ใช่${allowed.map((a) => REQUEST_STATUS_LABEL[a]).join('หรือ')}`);
+}
+const put = (s: ShopState, q: PayRequest): ShopState => ({ ...s, requests: s.requests.map((x) => (x.id === q.id ? q : x)) });
+const withEvent = (q: PayRequest, by: string, action: string, note = ''): PayRequest =>
+  ({ ...q, events: [...q.events, { at: nowIso(), by, action, note }] });
+
+interface Fields { title: string; payee: string; amount: number; due: string }
+function checkFields(i: Fields): Fields {
+  const title = i.title.trim();
+  const payee = i.payee.trim();
+  if (!title) fail('ต้องระบุชื่อรายการ');
+  if (!payee) fail('ต้องระบุผู้รับเงิน');
+  if (!Number.isInteger(i.amount) || i.amount <= 0) fail('ยอดเงินต้องมากกว่า 0');
+  if (!DATE.test(i.due)) fail('วันครบกำหนดไม่ถูกต้อง');
+  return { title, payee, amount: i.amount, due: i.due };
+}
+
+export const createRequest = mutation<Fields & { purchaseRef?: { round: string; purchaseId: string } }, string>((s, i, actor) => {
+  const f = checkFields(i);
+  const id = uid('rq', 7);
+  let next = s;
+  const ref = i.purchaseRef ?? null;
+  if (ref) {
+    const r = s.rounds[ref.round] ?? fail('ไม่พบรอบเติมสต็อก');
+    const pu = r.purchases.find((x) => x.id === ref.purchaseId) ?? fail('ไม่พบรายการซื้อ');
+    if (pu.requestId) fail('รายการซื้อนี้มีคำขอจ่ายแล้ว');
+    const purchases = r.purchases.map((x) => (x.id === pu.id ? { ...x, requestId: id } : x));
+    next = { ...s, rounds: { ...s.rounds, [r.date]: { ...r, purchases } } };
+  }
+  const q: PayRequest = { id, code: `GT-${String(s.nextRequestNo).padStart(3, '0')}`, ...f, status: 'review',
+    purchaseRef: ref ? { round: ref.round, purchaseId: ref.purchaseId } : null, returnReason: null, paid: null, events: [] };
+  return { ...next, nextRequestNo: s.nextRequestNo + 1, requests: [...s.requests, withEvent(q, actor, 'ส่งคำขอให้พิจารณา')] };
+});
+
+export const updateRequest = mutation<Fields & { id: string }, string>((s, i, actor) => {
+  const q = getRequest(s, i.id);
+  need(q, 'returned');
+  return put(s, withEvent({ ...q, ...checkFields(i) }, actor, 'แก้ไขคำขอ'));
+});
+
+export const submitRequest = mutation<{ id: string }, string>((s, { id }, actor) => {
+  const q = getRequest(s, id);
+  need(q, 'returned');
+  return put(s, withEvent({ ...q, status: 'review', returnReason: null }, actor, 'ส่งพิจารณาใหม่'));
+});
+
+export const approveRequest = mutation<{ id: string }, string>((s, { id }, actor) => {
+  const q = getRequest(s, id);
+  need(q, 'review');
+  return put(s, withEvent({ ...q, status: 'due' }, actor, 'อนุมัติคำขอ'));
+});
+
+export const returnRequest = mutation<{ id: string; reason: string }, string>((s, { id, reason }, actor) => {
+  const q = getRequest(s, id);
+  need(q, 'review', 'due');
+  const why = reason.trim();
+  if (!why) fail('ต้องระบุเหตุผลที่ส่งกลับ');
+  return put(s, withEvent({ ...q, status: 'returned', returnReason: why }, actor, 'ส่งกลับแก้ไข', why));
+});
+
+export const payRequest = mutation<{ id: string; date: string; fundId: FundId; evidenceId: string; evidenceName: string }, string>(
+  (s, i, actor) => {
+    const q = getRequest(s, i.id);
+    need(q, 'due');
+    if (!DATE.test(i.date)) fail('ต้องระบุวันที่จ่าย');
+    if (!i.evidenceId?.trim() || !i.evidenceName?.trim()) fail('ต้องแนบหลักฐานการจ่าย');
+    const fund = s.funds.find((f) => f.id === i.fundId) ?? fail('ไม่พบกองเงิน');
+    const paid = { date: i.date, fundId: i.fundId, evidenceId: i.evidenceId, evidenceName: i.evidenceName, by: actor, at: nowIso() };
+    const next = changeFund(s, i.fundId, fund.balance - q.amount, `จ่าย ${q.code}`, actor, q.id);
+    return put(next, withEvent({ ...q, status: 'paid', paid }, actor, `บันทึกการจ่าย ${formatBaht(q.amount)} บาท`));
+  });
+
+export const requestsDue = (s: ShopState, today: string): PayRequest[] =>
+  s.requests.filter((q) => q.status === 'due' && q.due <= today);
