@@ -7,3 +7,8 @@ export { withRuntime, nowIso } from './runtime.js';
 export { parseCsv, toCsv } from './csv.js';
 export { posColumns, parsePosExport, applyPosImport, buildOpeningCsv } from './pos.js';
 export type { PosParsed } from './pos.js';
+export type { RoundStatus } from './rounds.js';
+export {
+  ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, boughtPosQty, computedOpening, openingRows,
+  createRound, setPlanQty, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
+} from './rounds.js';

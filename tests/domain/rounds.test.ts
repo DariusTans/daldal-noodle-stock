@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest';
+import { emptyShop } from '../../src/domain/empty.js';
+import type { Product, ShopState } from '../../src/domain/types.js';
+import { buildOpeningCsv } from '../../src/domain/pos.js';
+import {
+  ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, boughtPosQty, computedOpening, openingRows,
+  createRound, setPlanQty, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
+} from '../../src/domain/rounds.js';
+
+const D = '2026-12-02';
+const prod = (id: string, goal: number, ratio: number): Product => ({ id, sku: id, handle: id, name: id, category: '', cost: 0,
+  tracked: true, posRow: {}, goal, posUnit: 'u', buyUnit: 'b', ratio, defaultVendorId: null, active: true });
+const base = (): ShopState =>
+  createRound({ ...emptyShop(), location: 'L', vendors: [{ id: 'v1', name: 'V' }],
+    products: [prod('A', 22, 1), prod('B', 10, 12), prod('C', 8, 1)] }, { date: D }, 'u');
+const withPos = (): ShopState => {
+  const s = base();
+  s.rounds[D].posImport = { fileName: 'f', location: 'L', importedAt: 't', by: 'u',
+    rows: [{ productId: 'A', left: 12 }, { productId: 'B', left: -2 }, { productId: 'C', left: 8 }] };
+  return s;
+};
+const buy = (s: ShopState, productId: string, qty: number) =>
+  savePurchase(s, { date: D, productId, vendorId: 'v1', qty, amount: 1000 }, 'u');
+
+describe('rounds', () => {
+  it('previousDay and labels', () => {
+    expect(previousDay('2026-03-01')).toBe('2026-02-28');
+    expect(previousDay('2026-12-02')).toBe('2026-12-01');
+    expect(ROUND_STATUS_LABEL.awaitingPos).toBe('รอรับยอดจาก POS');
+    expect(ROUND_STATUS_LABEL.exported).toBe('ส่งออกแล้ว');
+  });
+  it('recommended', () => {
+    const s = base();
+    const [a, b, c] = s.products;
+    expect([recommended(a, 12), recommended(b, -2), recommended(c, 8)]).toEqual([10, 10, 0]);
+    expect(planQty(s.rounds[D], a, 12)).toBe(10);
+  });
+  it('createRound initialises and rejects duplicates', () => {
+    const s = base();
+    expect(s.rounds[D]).toMatchObject({ date: D, posImport: null, plan: {}, planSaved: null, checks: {}, purchases: [],
+      overrides: {}, opening: null, openingStale: false, exports: [] });
+    expect(() => createRound(s, { date: D }, 'u')).toThrow('มีรอบของวันที่นี้แล้ว เปิดรอบเดิมจากรายการรอบเติมสต็อกได้เลย');
+  });
+  it('walks statuses', () => {
+    let s = base();
+    expect(roundStatus(s.rounds[D])).toBe('awaitingPos');
+    expect(() => savePlan(s, { date: D }, 'u')).toThrow();
+    s = withPos();
+    expect(roundStatus(s.rounds[D])).toBe('reviewPlan');
+    s = setPlanQty(s, { date: D, productId: 'A', qty: 5 }, 'u');
+    expect(planQty(s.rounds[D], s.products[0], 12)).toBe(5);
+    expect(() => setPlanQty(s, { date: D, productId: 'A', qty: -1 }, 'u')).toThrow();
+    s = toggleCheck(s, { date: D, productId: 'A', checked: true }, 'u');
+    expect(s.rounds[D].checks.A).toBe(true);
+    s = toggleCheck(s, { date: D, productId: 'A', checked: false }, 'u');
+    expect('A' in s.rounds[D].checks).toBe(false);
+    s = savePlan(s, { date: D }, 'u');
+    expect(roundStatus(s.rounds[D])).toBe('recordPurchases');
+    s = buy(s, 'B', 1);
+    expect(roundStatus(s.rounds[D])).toBe('reviewOpening');
+    s = saveOpening(s, { date: D }, 'u');
+    expect(roundStatus(s.rounds[D])).toBe('readyToExport');
+    s = recordExport(s, { date: D }, 'u');
+    expect(roundStatus(s.rounds[D])).toBe('exported');
+  });
+  it('recordExport requires readiness; missing round fails', () => {
+    expect(() => recordExport(withPos(), { date: D }, 'u')).toThrow();
+    expect(() => savePlan(base(), { date: '2020-01-01' }, 'u')).toThrow('ไม่พบรอบเติมสต็อกวันที่ 2020-01-01');
+  });
+  it('purchases convert ratio into pos qty', () => {
+    let s = withPos();
+    s = buy(s, 'B', 1);
+    s = buy(s, 'B', 0.5);
+    const b = s.products[1];
+    expect(boughtPosQty(s.rounds[D], b)).toBe(18);
+    expect(computedOpening(s.rounds[D], b)).toBe(18);
+    expect(() => buy(s, 'B', 0)).toThrow();
+    expect(() => savePurchase(s, { date: D, productId: 'B', vendorId: 'zz', qty: 1, amount: 0 }, 'u')).toThrow();
+    expect(() => savePurchase(s, { date: D, productId: 'zz', vendorId: 'v1', qty: 1, amount: 0 }, 'u')).toThrow();
+    const id = s.rounds[D].purchases[0].id;
+    s = savePurchase(s, { date: D, id, productId: 'B', vendorId: 'v1', qty: 2, amount: 5 }, 'u');
+    expect(s.rounds[D].purchases).toHaveLength(2);
+    expect(boughtPosQty(s.rounds[D], b)).toBe(24 + 6);
+    s = deletePurchase(s, { date: D, purchaseId: id }, 'u');
+    expect(s.rounds[D].purchases).toHaveLength(1);
+  });
+  it('deletePurchase blocked when request paid', () => {
+    const s = buy(withPos(), 'A', 1);
+    const pu = s.rounds[D].purchases[0];
+    pu.requestId = 'r1';
+    s.requests.push({ id: 'r1', code: 'R1', title: '', payee: '', amount: 1, due: D, status: 'paid', purchaseRef: null,
+      returnReason: null, paid: null, events: [] });
+    expect(() => deletePurchase(s, { date: D, purchaseId: pu.id }, 'u')).toThrow();
+  });
+  it('override', () => {
+    let s = buy(withPos(), 'B', 1);
+    expect(() => setOverride(s, { date: D, productId: 'B', qty: 20, reason: '  ' }, 'u')).toThrow();
+    s = setOverride(s, { date: D, productId: 'B', qty: 20, reason: 'นับใหม่' }, 'u');
+    const row = openingRows(s, D).find((r) => r.productId === 'B')!;
+    expect(row.qty).toBe(20);
+    expect(row.computed).toBe(12);
+    s = setOverride(s, { date: D, productId: 'B', qty: null, reason: '' }, 'u');
+    expect(openingRows(s, D).find((r) => r.productId === 'B')!.qty).toBe(12);
+  });
+  it('saveOpening needs purchases; later purchase makes stale', () => {
+    expect(() => saveOpening(withPos(), { date: D }, 'u')).toThrow('บันทึกและยืนยันบิลซื้ออย่างน้อยหนึ่งรายการก่อน');
+    let s = saveOpening(buy(savePlan(withPos(), { date: D }, 'u'), 'B', 1), { date: D }, 'u');
+    s = buy(s, 'A', 1);
+    expect(roundStatus(s.rounds[D])).toBe('reviewOpening');
+    expect(() => buildOpeningCsv(s, D)).toThrow();
+  });
+});

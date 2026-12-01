@@ -28,11 +28,14 @@ export function parsePosExport(text: string): PosParsed {
   const stockCol = stockCols[0];
   const location = stockCol.slice('In stock ['.length, -1);
   const rows: PosParsed['rows'] = [];
+  const seen = new Set<string>();
   table.slice(1).forEach((cells, i) => {
     const line = i + 2;
     const raw: PosRow = {};
     header.forEach((h, k) => { raw[h] = cells[k] ?? ''; });
     if (!raw['SKU'].trim()) return;
+    if (seen.has(raw['SKU'].trim())) fail(`SKU ${raw['SKU'].trim()} ซ้ำในไฟล์ (บรรทัด ${line})`);
+    seen.add(raw['SKU'].trim());
     const num = (col: string, v: string): number => {
       const s = v.trim().replace(/,/g, '');
       if (s === '') return 0;

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { parsePosExport, applyPosImport, buildOpeningCsv, posColumns } from '../../src/domain/pos.js';
 import { parseCsv, toCsv } from '../../src/domain/csv.js';
 import { emptyShop } from '../../src/domain/empty.js';
+import { savePurchase, saveOpening } from '../../src/domain/rounds.js';
 import type { Round, ShopState } from '../../src/domain/types.js';
 
 const exp = fs.readFileSync('docs/export_items.csv', 'utf8');
@@ -78,5 +79,40 @@ describe('buildOpeningCsv', () => {
   it('throws when stale or missing', () => {
     const s = applyPosImport(shop(), DATE, parsePosExport(exp), 'a.csv', 'u');
     expect(() => buildOpeningCsv(s, DATE)).toThrow();
+  });
+});
+
+describe('review carry-overs', () => {
+  it('keeps original posRow for products missing from a later file', () => {
+    const p = parsePosExport(exp);
+    let s = applyPosImport(shop(), DATE, p, 'a.csv', 'u');
+    const prod = s.products.find((x) => x.sku === '100')!;
+    s = { ...s, vendors: [{ id: 'v1', name: 'V' }] };
+    s = savePurchase(s, { date: DATE, productId: prod.id, vendorId: 'v1', qty: 1, amount: 100 }, 'u');
+    s = saveOpening(s, { date: DATE }, 'u');
+    s = applyPosImport(s, DATE, { ...p, rows: p.rows.filter((r) => r.sku !== '100') }, 'b.csv', 'u');
+    expect(s.rounds[DATE].openingStale).toBe(true);
+    s = saveOpening(s, { date: DATE }, 'u');
+    const r = parsePosExport(buildOpeningCsv(s, DATE)).rows.find((x) => x.sku === '100')!;
+    expect(r.raw['Barcode']).toBe('8801073113428');
+    expect(r.raw['Price [DALDAL.NOODLEHOUSE]']).toBe('50.00');
+  });
+  it('BOM + CRLF + quoted Thai name parses the same', () => {
+    const header = posColumns('L');
+    const vals: Record<string, string> = { Handle: 'h', SKU: '1', Name: 'ต้มยำ, "เผ็ด"', Category: 'c', Cost: '1.00', 'Track stock': 'Y', 'In stock [L]': '3' };
+    const table = [header, header.map((h) => vals[h] ?? '')];
+    const plain = toCsv(table).replace(/\r\n/g, '\n');
+    const fancy = '\uFEFF' + toCsv(table);
+    expect(fancy).toContain('\r\n');
+    expect(fancy).toContain('"ต้มยำ, ""เผ็ด"""');
+    const a = parsePosExport(plain);
+    const b = parsePosExport(fancy);
+    expect(b.rows).toEqual(a.rows);
+    expect(b.rows[0].name).toBe('ต้มยำ, "เผ็ด"');
+  });
+  it('rejects duplicate SKU in one file', () => {
+    const rows = parseCsv(exp);
+    rows.push([...rows[1]]);
+    expect(() => parsePosExport(toCsv(rows))).toThrow(/SKU .+ ซ้ำในไฟล์ \(บรรทัด \d+\)/);
   });
 });

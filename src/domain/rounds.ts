@@ -1,0 +1,147 @@
+import type { Override, Product, Purchase, Round, ShopState } from './types.js';
+import { fail, mutation, roundQty } from './util.js';
+import { nowIso, uid } from './runtime.js';
+
+export type RoundStatus = 'awaitingPos' | 'reviewPlan' | 'recordPurchases' | 'reviewOpening' | 'readyToExport' | 'exported';
+
+export const ROUND_STATUS_LABEL: Record<RoundStatus, string> = {
+  awaitingPos: 'รอรับยอดจาก POS',
+  reviewPlan: 'รอตรวจรายการซื้อ',
+  recordPurchases: 'รอบันทึกของซื้อ',
+  reviewOpening: 'รอตรวจยอดเปิดร้าน',
+  readyToExport: 'พร้อมส่งออก',
+  exported: 'ส่งออกแล้ว',
+};
+
+export function roundStatus(r: Round): RoundStatus {
+  if (!r.posImport) return 'awaitingPos';
+  if (!r.planSaved) return 'reviewPlan';
+  if (r.purchases.length === 0) return 'recordPurchases';
+  if (!r.opening || r.openingStale) return 'reviewOpening';
+  if (r.exports.length === 0) return 'readyToExport';
+  return 'exported';
+}
+
+/** The POS file is exported the night before the restock date. */
+export function previousDay(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export const recommended = (p: Product, left: number): number => Math.max(0, roundQty(p.goal - Math.max(0, left)));
+export const planQty = (r: Round, p: Product, left: number): number => r.plan[p.id] ?? recommended(p, left);
+
+export const boughtPosQty = (r: Round, p: Product): number =>
+  roundQty(r.purchases.filter((x) => x.productId === p.id).reduce((n, x) => n + x.qty * p.ratio, 0));
+
+const leftOf = (r: Round, productId: string): number => r.posImport?.rows.find((x) => x.productId === productId)?.left ?? 0;
+
+export const computedOpening = (r: Round, p: Product): number =>
+  roundQty(Math.max(0, leftOf(r, p.id)) + boughtPosQty(r, p));
+
+export function openingRows(s: ShopState, date: string): { productId: string; computed: number; override: Override | null; qty: number }[] {
+  const r = s.rounds[date];
+  if (!r) return fail(`ไม่พบรอบเติมสต็อกวันที่ ${date}`);
+  const out: { productId: string; computed: number; override: Override | null; qty: number }[] = [];
+  // Products bought this round stay in the opening even if a later POS file dropped them (left counts as 0).
+  const ids = (r.posImport?.rows ?? []).map((x) => x.productId);
+  for (const pu of r.purchases) if (!ids.includes(pu.productId)) ids.push(pu.productId);
+  for (const id of ids) {
+    const p = s.products.find((x) => x.id === id);
+    if (!p) continue;
+    const computed = computedOpening(r, p);
+    const override = r.overrides[p.id] ?? null;
+    out.push({ productId: p.id, computed, override, qty: override ? override.qty : computed });
+  }
+  return out;
+}
+
+function getRound(s: ShopState, date: string): Round {
+  return s.rounds[date] ?? fail(`ไม่พบรอบเติมสต็อกวันที่ ${date}`);
+}
+const put = (s: ShopState, r: Round): ShopState => ({ ...s, rounds: { ...s.rounds, [r.date]: r } });
+const stale = (r: Round): Round => ({ ...r, openingStale: r.opening ? true : r.openingStale });
+
+export const createRound = mutation<{ date: string }, string>((s, { date }, actor) => {
+  if (s.rounds[date]) fail('มีรอบของวันที่นี้แล้ว เปิดรอบเดิมจากรายการรอบเติมสต็อกได้เลย');
+  return put(s, { date, createdAt: nowIso(), createdBy: actor, posImport: null, plan: {}, planSaved: null, checks: {},
+    purchases: [], overrides: {}, opening: null, openingStale: false, exports: [] });
+});
+
+export const setPlanQty = mutation<{ date: string; productId: string; qty: number }, string>((s, { date, productId, qty }) => {
+  const r = getRound(s, date);
+  if (!s.products.some((p) => p.id === productId)) fail('ไม่พบสินค้า');
+  if (!Number.isFinite(qty) || qty < 0) fail('จำนวนต้องไม่ติดลบ');
+  return put(s, { ...r, plan: { ...r.plan, [productId]: roundQty(qty) } });
+});
+
+export const savePlan = mutation<{ date: string }, string>((s, { date }, actor) => {
+  const r = getRound(s, date);
+  if (!r.posImport) fail('ยังไม่ได้นำเข้ายอดจาก POS');
+  return put(s, { ...r, planSaved: { at: nowIso(), by: actor } });
+});
+
+export const toggleCheck = mutation<{ date: string; productId: string; checked: boolean }, string>((s, { date, productId, checked }) => {
+  const r = getRound(s, date);
+  const checks = { ...r.checks };
+  if (checked) checks[productId] = true;
+  else delete checks[productId];
+  return put(s, { ...r, checks });
+});
+
+interface PurchaseInput { date: string; id?: string; productId: string; vendorId: string; qty: number; amount: number;
+  evidenceId?: string | null; evidenceName?: string | null }
+
+export const savePurchase = mutation<PurchaseInput, string>((s, i, actor) => {
+  const r = getRound(s, i.date);
+  if (!s.products.some((p) => p.id === i.productId)) fail('ไม่พบสินค้า');
+  if (!s.vendors.some((v) => v.id === i.vendorId)) fail('ไม่พบผู้ขาย');
+  if (!(i.qty > 0)) fail('จำนวนซื้อต้องมากกว่า 0');
+  if (!Number.isInteger(i.amount) || i.amount < 0) fail('ยอดซื้อไม่ถูกต้อง');
+  const existing = i.id ? r.purchases.find((x) => x.id === i.id) : undefined;
+  if (i.id && !existing) fail('ไม่พบรายการซื้อ');
+  const pu: Purchase = {
+    id: existing?.id ?? uid('pu', 7), productId: i.productId, vendorId: i.vendorId, qty: roundQty(i.qty), amount: i.amount,
+    evidenceId: i.evidenceId ?? existing?.evidenceId ?? null, evidenceName: i.evidenceName ?? existing?.evidenceName ?? null,
+    requestId: existing?.requestId ?? null, at: nowIso(), by: actor,
+  };
+  const purchases = existing ? r.purchases.map((x) => (x.id === pu.id ? pu : x)) : [...r.purchases, pu];
+  return put(s, stale({ ...r, purchases }));
+});
+
+export const deletePurchase = mutation<{ date: string; purchaseId: string }, string>((s, { date, purchaseId }) => {
+  const r = getRound(s, date);
+  const pu = r.purchases.find((x) => x.id === purchaseId);
+  if (!pu) return fail('ไม่พบรายการซื้อ');
+  if (pu.requestId && s.requests.find((q) => q.id === pu.requestId)?.status === 'paid')
+    fail('ลบไม่ได้: คำขอจ่ายของรายการนี้จ่ายแล้ว');
+  return put(s, stale({ ...r, purchases: r.purchases.filter((x) => x.id !== purchaseId) }));
+});
+
+export const setOverride = mutation<{ date: string; productId: string; qty: number | null; reason: string }, string>(
+  (s, { date, productId, qty, reason }, actor) => {
+    const r = getRound(s, date);
+    const overrides = { ...r.overrides };
+    if (qty === null) delete overrides[productId];
+    else {
+      if (!reason.trim()) fail('ต้องระบุเหตุผลที่แก้ยอด');
+      if (!Number.isFinite(qty) || qty < 0) fail('จำนวนต้องไม่ติดลบ');
+      overrides[productId] = { qty: roundQty(qty), reason: reason.trim(), at: nowIso(), by: actor };
+    }
+    return put(s, stale({ ...r, overrides }));
+  });
+
+export const saveOpening = mutation<{ date: string }, string>((s, { date }, actor) => {
+  const r = getRound(s, date);
+  if (r.purchases.length === 0) fail('บันทึกและยืนยันบิลซื้ออย่างน้อยหนึ่งรายการก่อน');
+  const rows = openingRows(s, date).map((x) => ({ productId: x.productId, qty: x.qty }));
+  return put(s, { ...r, opening: { at: nowIso(), by: actor, rows }, openingStale: false });
+});
+
+export const recordExport = mutation<{ date: string }, string>((s, { date }, actor) => {
+  const r = getRound(s, date);
+  const st = roundStatus(r);
+  if (st !== 'readyToExport' && st !== 'exported') fail('ยังส่งออกไม่ได้ ต้องตรวจยอดเปิดร้านให้เสร็จก่อน');
+  return put(s, { ...r, exports: [...r.exports, { at: nowIso(), by: actor }] });
+});
