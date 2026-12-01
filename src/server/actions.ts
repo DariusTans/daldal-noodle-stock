@@ -133,7 +133,7 @@ export const actions = {
       );
     },
   ),
-  adjustFund: def(obj({ fundId, balance: satang, reason: str(1000) }), (s, p, c) =>
+  adjustFund: def(obj({ fundId, balance: satang, from: satang, reason: str(1000) }), (s, p, c) =>
     D.adjustFund(s, p, c.actor.displayName),
   ),
 

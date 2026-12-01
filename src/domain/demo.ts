@@ -115,7 +115,7 @@ function build(): ShopState {
     });
 
     for (const [fundId, balance] of [['working', 245000], ['capital', 800000], ['profit', 360000]] as const)
-      s = adjustFund(s, { fundId, balance, reason: 'ยอดตั้งต้นตัวอย่าง' }, ACTOR);
+      s = adjustFund(s, { fundId, balance, from: s.funds.find((f) => f.id === fundId)!.balance, reason: 'ยอดตั้งต้นตัวอย่าง' }, ACTOR);
     return s;
   });
 }

@@ -132,4 +132,10 @@ describe('rounds', () => {
   it('setOverride rejects unknown product', () => {
     expect(() => setOverride(withPos(), { date: D, productId: 'zz', qty: 1, reason: 'x' }, 'u')).toThrow('ไม่พบสินค้า');
   });
+  it('rejects unknown product checks and impossible dates', () => {
+    expect(() => toggleCheck(base(), { date: D, productId: 'ZZ', checked: true }, 'u')).toThrow('ไม่พบสินค้า');
+    for (const d of ['2026-13-45', '2026-02-30', '2026-1-2'])
+      expect(() => createRound(base(), { date: d }, 'u')).toThrow('วันที่ไม่ถูกต้อง');
+    expect(createRound(base(), { date: '2028-02-29' }, 'u').rounds['2028-02-29']).toBeDefined();
+  });
 });

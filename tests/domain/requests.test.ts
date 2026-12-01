@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyShop } from '../../src/domain/empty.js';
 import type { Product, ShopState } from '../../src/domain/types.js';
-import { createRound, savePurchase } from '../../src/domain/rounds.js';
+import { createRound, savePurchase, deletePurchase } from '../../src/domain/rounds.js';
 import {
   REQUEST_STATUS_LABEL, createRequest, updateRequest, submitRequest, approveRequest, returnRequest, payRequest, requestsDue,
 } from '../../src/domain/requests.js';
@@ -83,9 +83,57 @@ describe('requests', () => {
     expect(() => createRequest(s, { ...input, purchaseRef: { round: D, purchaseId: 'zz' } }, 'u')).toThrow();
   });
   it('adjustFund', () => {
-    const s = adjustFund(base(), { fundId: 'profit', balance: 5000, reason: 'นับเงิน' }, 'u');
+    const s = adjustFund(base(), { fundId: 'profit', balance: 5000, from: 0, reason: 'นับเงิน' }, 'u');
     expect(s.funds[2].balance).toBe(5000);
     expect(s.fundHistory[0]).toMatchObject({ fundId: 'profit', from: 0, to: 5000, reason: 'นับเงิน', requestId: null });
-    expect(() => adjustFund(base(), { fundId: 'profit', balance: 5000, reason: ' ' }, 'u')).toThrow();
+    expect(() => adjustFund(base(), { fundId: 'profit', balance: 5000, from: 0, reason: ' ' }, 'u')).toThrow();
+  });
+  it('adjustFund refuses a stale balance', () => {
+    expect(() => adjustFund(base(), { fundId: 'working', balance: 1, from: 100, reason: 'x' }, 'u')).toThrow('ยอดกองเงินเปลี่ยนไปแล้ว กรุณาเปิดใหม่');
+  });
+  describe('bill and request stay in sync', () => {
+    const linked = () => {
+      let s = createRound(base(), { date: D }, 'u');
+      s = savePurchase(s, { date: D, productId: 'A', vendorId: 'v1', qty: 2, amount: 20000 }, 'u');
+      const purchaseId = s.rounds[D].purchases[0].id;
+      s = createRequest(s, { title: 'T', payee: 'P', amount: 20000, due: D, purchaseRef: { round: D, purchaseId } }, 'u');
+      return { s, purchaseId, id: s.requests[0].id };
+    };
+    const edit = (s: ShopState, purchaseId: string, patch: object) =>
+      savePurchase(s, { date: D, id: purchaseId, productId: 'A', vendorId: 'v1', qty: 2, amount: 20000, ...patch }, 'u');
+    it('review/due: amount follows the bill with an event, status kept', () => {
+      const { s, purchaseId, id } = linked();
+      let n = edit(s, purchaseId, { amount: 25000 });
+      expect(n.requests[0]).toMatchObject({ amount: 25000, status: 'review' });
+      expect(n.requests[0].events.at(-1)?.action).toBe('แก้ยอดตามบิล 200.00 → 250.00 บาท');
+      n = approveRequest(n, { id }, 'u');
+      n = edit(n, purchaseId, { amount: 30000 });
+      expect(n.requests[0]).toMatchObject({ amount: 30000, status: 'due' });
+    });
+    it('returned: amount follows the bill; request edit must match the bill', () => {
+      let { s, purchaseId, id } = linked();
+      s = returnRequest(s, { id, reason: 'x' }, 'u');
+      s = edit(s, purchaseId, { amount: 25000 });
+      expect(s.requests[0].amount).toBe(25000);
+      expect(() => updateRequest(s, { id, title: 'T', payee: 'P', amount: 1, due: D }, 'u')).toThrow();
+    });
+    it('paid: amount/product/qty are locked, other fields are not', () => {
+      let { s, purchaseId, id } = linked();
+      s = pay(approveRequest(s, { id }, 'u'), id);
+      expect(() => edit(s, purchaseId, { amount: 25000 })).toThrow(/จ่ายแล้ว/);
+      expect(() => edit(s, purchaseId, { qty: 3 })).toThrow(/จ่ายแล้ว/);
+      expect(edit(s, purchaseId, {}).requests[0].amount).toBe(20000);
+    });
+    it('delete: review/due refused, returned unlinks', () => {
+      let { s, purchaseId, id } = linked();
+      const msg = 'ลบบิลไม่ได้ มีคำขอจ่าย GT-001 ที่ยังไม่ปิด ส่งกลับแก้ไขก่อน';
+      expect(() => deletePurchase(s, { date: D, purchaseId }, 'u')).toThrow(msg);
+      s = approveRequest(s, { id }, 'u');
+      expect(() => deletePurchase(s, { date: D, purchaseId }, 'u')).toThrow(msg);
+      s = returnRequest(s, { id, reason: 'x' }, 'u');
+      s = deletePurchase(s, { date: D, purchaseId }, 'u');
+      expect(s.rounds[D].purchases).toHaveLength(0);
+      expect(s.requests[0].purchaseRef).toBeNull();
+    });
   });
 });

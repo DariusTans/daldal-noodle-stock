@@ -153,6 +153,7 @@ for (const kind of ['pglite', 'memory'] as const)
       await act(owner.token, 'adjustFund', {
         fundId: 'working',
         balance: 100000,
+        from: 0,
         reason: 'เริ่มต้น',
       });
       const q = await act(owner.token, 'createRequest', {
@@ -205,7 +206,7 @@ for (const kind of ['pglite', 'memory'] as const)
       const stale = await act(
         owner.token,
         'adjustFund',
-        { fundId: 'profit', balance: 1, reason: 'x' },
+        { fundId: 'profit', balance: 1, from: 0, reason: 'x' },
         { baseRevision: base },
       );
       expect(stale.status).toBe(409);
@@ -216,6 +217,33 @@ for (const kind of ['pglite', 'memory'] as const)
       const r = await h.call('GET', `/api/evidence?shop=${shopId}&id=${id}`, { as: staff.token });
       expect(r.status).toBe(200);
       expect(typeof r.body.url).toBe('string');
+    });
+
+    it('adjustFund refuses a stale balance (from)', async () => {
+      const r = await act(owner.token, 'adjustFund', { fundId: 'working', balance: 5, from: 1, reason: 'x' });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(r.status).toBeLessThan(500);
+      expect(JSON.stringify(r.body)).toContain('ยอดกองเงินเปลี่ยนไปแล้ว');
+      expect((await act(owner.token, 'adjustFund', { fundId: 'working', balance: 5, reason: 'x' })).status).toBe(400);
+    });
+
+    it("evidence of another shop is rejected (422)", async () => {
+      const b = await h.call('POST', '/api/shops', { as: owner.token, body: { name: 'อีกร้าน', displayName: 'พี่เจ' } });
+      const bytes = png(90);
+      const up = await h.call('POST', '/api/evidence', {
+        as: owner.token,
+        body: { shopId: b.body.shopId, name: 'b.png', type: 'image/png', size: bytes.length, sha256: await sha256Hex(bytes) },
+      });
+      expect(up.status).toBe(201);
+      h.upload(up.body.upload.token, bytes);
+      const foreign = up.body.evidenceId as string;
+      const q = await act(owner.token, 'createRequest', { title: 'x', payee: 'y', amount: 100, due: DATE });
+      const id = q.body.state.requests.at(-1).id;
+      await act(owner.token, 'approveRequest', { id });
+      expect((await act(owner.token, 'payRequest', { id, date: DATE, fundId: 'working', evidenceId: foreign })).status).toBe(422);
+      expect(
+        (await act(owner.token, 'savePurchase', { date: '2026-12-01', productId: 'p', vendorId: 'v', qty: 1, amount: 1, evidenceId: foreign })).status,
+      ).toBe(422);
     });
 
     it('removed endpoints are gone', async () => {

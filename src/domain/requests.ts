@@ -50,7 +50,12 @@ export const createRequest = mutation<Fields & { purchaseRef?: { round: string; 
 export const updateRequest = mutation<Fields & { id: string }, string>((s, i, actor) => {
   const q = getRequest(s, i.id);
   need(q, 'returned');
-  return put(s, withEvent({ ...q, ...checkFields(i) }, actor, 'แก้ไขคำขอ'));
+  const f = checkFields(i);
+  if (q.purchaseRef) {
+    const pu = s.rounds[q.purchaseRef.round]?.purchases.find((x) => x.id === q.purchaseRef!.purchaseId);
+    if (pu && pu.amount !== f.amount) fail('ยอดต้องตรงกับบิลซื้อ แก้ยอดที่บิลซื้อแทน');
+  }
+  return put(s, withEvent({ ...q, ...f }, actor, 'แก้ไขคำขอ'));
 });
 
 export const submitRequest = mutation<{ id: string }, string>((s, { id }, actor) => {

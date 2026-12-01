@@ -1,5 +1,5 @@
 import type { Override, Product, Purchase, Round, ShopState } from './types.js';
-import { fail, mutation, roundQty } from './util.js';
+import { fail, formatBaht, mutation, roundQty } from './util.js';
 import { nowIso, uid } from './runtime.js';
 
 export type RoundStatus = 'awaitingPos' | 'reviewPlan' | 'recordPurchases' | 'reviewOpening' | 'readyToExport' | 'exported';
@@ -63,7 +63,14 @@ function getRound(s: ShopState, date: string): Round {
 const put = (s: ShopState, r: Round): ShopState => ({ ...s, rounds: { ...s.rounds, [r.date]: r } });
 const stale = (r: Round): Round => ({ ...r, openingStale: r.opening ? true : r.openingStale });
 
+const validDate = (d: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const x = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(x.getTime()) && x.toISOString().slice(0, 10) === d;
+};
+
 export const createRound = mutation<{ date: string }, string>((s, { date }, actor) => {
+  if (!validDate(date)) fail('วันที่ไม่ถูกต้อง');
   if (s.rounds[date]) fail('มีรอบของวันที่นี้แล้ว เปิดรอบเดิมจากรายการรอบเติมสต็อกได้เลย');
   return put(s, { date, createdAt: nowIso(), createdBy: actor, posImport: null, plan: {}, planSaved: null, checks: {},
     purchases: [], overrides: {}, opening: null, openingStale: false, exports: [] });
@@ -84,6 +91,7 @@ export const savePlan = mutation<{ date: string }, string>((s, { date }, actor) 
 
 export const toggleCheck = mutation<{ date: string; productId: string; checked: boolean }, string>((s, { date, productId, checked }) => {
   const r = getRound(s, date);
+  if (!s.products.some((p) => p.id === productId)) fail('ไม่พบสินค้า');
   const checks = { ...r.checks };
   if (checked) checks[productId] = true;
   else delete checks[productId];
@@ -107,16 +115,34 @@ export const savePurchase = mutation<PurchaseInput, string>((s, i, actor) => {
     requestId: existing?.requestId ?? null, at: nowIso(), by: actor,
   };
   const purchases = existing ? r.purchases.map((x) => (x.id === pu.id ? pu : x)) : [...r.purchases, pu];
-  return put(s, stale({ ...r, purchases }));
+  let next = put(s, stale({ ...r, purchases }));
+  const q = existing?.requestId ? s.requests.find((x) => x.id === existing.requestId) : undefined;
+  if (q && existing) {
+    const changed = existing.amount !== pu.amount || existing.productId !== pu.productId || existing.qty !== pu.qty;
+    if (q.status === 'paid' && changed) fail(`แก้ไม่ได้: คำขอจ่าย ${q.code} ของบิลนี้จ่ายแล้ว`);
+    if (q.status !== 'paid' && existing.amount !== pu.amount) {
+      if (pu.amount <= 0) fail('ยอดบิลต้องมากกว่า 0 เพราะมีคำขอจ่ายอยู่');
+      const note = `แก้ยอดตามบิล ${formatBaht(q.amount)} → ${formatBaht(pu.amount)} บาท`;
+      next = { ...next, requests: next.requests.map((x) => (x.id === q.id
+        ? { ...x, amount: pu.amount, events: [...x.events, { at: nowIso(), by: actor, action: note, note: '' }] } : x)) };
+    }
+  }
+  return next;
 });
 
-export const deletePurchase = mutation<{ date: string; purchaseId: string }, string>((s, { date, purchaseId }) => {
+export const deletePurchase = mutation<{ date: string; purchaseId: string }, string>((s, { date, purchaseId }, actor) => {
   const r = getRound(s, date);
   const pu = r.purchases.find((x) => x.id === purchaseId);
   if (!pu) return fail('ไม่พบรายการซื้อ');
   if (pu.requestId && s.requests.find((q) => q.id === pu.requestId)?.status === 'paid')
     fail('ลบไม่ได้: คำขอจ่ายของรายการนี้จ่ายแล้ว');
-  return put(s, stale({ ...r, purchases: r.purchases.filter((x) => x.id !== purchaseId) }));
+  const q = pu.requestId ? s.requests.find((x) => x.id === pu.requestId) : undefined;
+  if (q && (q.status === 'review' || q.status === 'due')) fail(`ลบบิลไม่ได้ มีคำขอจ่าย ${q.code} ที่ยังไม่ปิด ส่งกลับแก้ไขก่อน`);
+  let next = put(s, stale({ ...r, purchases: r.purchases.filter((x) => x.id !== purchaseId) }));
+  if (q && q.status === 'returned')
+    next = { ...next, requests: next.requests.map((x) => (x.id === q.id
+      ? { ...x, purchaseRef: null, events: [...x.events, { at: nowIso(), by: actor, action: 'ยกเลิกการผูกบิลซื้อ (ลบบิล)', note: '' }] } : x)) };
+  return next;
 });
 
 export const setOverride = mutation<{ date: string; productId: string; qty: number | null; reason: string }, string>(

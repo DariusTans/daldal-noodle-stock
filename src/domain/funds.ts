@@ -18,8 +18,10 @@ export function changeFund(s: ShopState, fundId: FundId, to: number, reason: str
   };
 }
 
-export const adjustFund = mutation<{ fundId: FundId; balance: number; reason: string }, string>((s, { fundId, balance, reason }, actor) => {
+export const adjustFund = mutation<{ fundId: FundId; balance: number; from: number; reason: string }, string>((s, { fundId, balance, from, reason }, actor) => {
   if (!Number.isInteger(balance)) fail('ยอดกองเงินไม่ถูกต้อง');
   if (!reason.trim()) fail('ต้องระบุเหตุผลที่ปรับยอด');
+  const fund = s.funds.find((f) => f.id === fundId) ?? fail('ไม่พบกองเงิน');
+  if (fund.balance !== from) fail('ยอดกองเงินเปลี่ยนไปแล้ว กรุณาเปิดใหม่');
   return changeFund(s, fundId, balance, reason.trim(), actor, null);
 });
