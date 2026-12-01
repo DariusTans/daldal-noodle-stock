@@ -1,5 +1,5 @@
-import type { ShopState } from './types';
-import { fail } from './util';
+import type { ShopState } from './types.js';
+import { fail } from './util.js';
 
 const FUNDS = ['working', 'capital', 'profit'];
 const isInt = (n: unknown) => Number.isInteger(n);

@@ -1,4 +1,4 @@
-import type { Fund } from './types';
+import type { Fund } from './types.js';
 
 export const DEFAULT_FUNDS: Omit<Fund, 'balance'>[] = [
   { id: 'working', name: 'เงินหมุนในร้าน', use: 'ซื้อวัตถุดิบจากเงินหมุนรายวัน' },

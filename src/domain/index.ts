@@ -1,6 +1,6 @@
-export * from './types';
-export { emptyShop, migrate } from './empty';
-export { validate } from './validate';
-export { DomainError, fail, roundQty, toSatang, formatBaht, mutation } from './util';
-export { DEFAULT_FUNDS } from './funds';
-export { withRuntime, nowIso } from './runtime';
+export * from './types.js';
+export { emptyShop, migrate } from './empty.js';
+export { validate } from './validate.js';
+export { DomainError, fail, roundQty, toSatang, formatBaht, mutation } from './util.js';
+export { DEFAULT_FUNDS } from './funds.js';
+export { withRuntime, nowIso } from './runtime.js';

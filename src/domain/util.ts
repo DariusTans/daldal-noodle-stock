@@ -1,5 +1,5 @@
-import type { ShopState } from './types';
-import { validate } from './validate';
+import type { ShopState } from './types.js';
+import { validate } from './validate.js';
 
 export class DomainError extends Error {
   constructor(message: string) {
