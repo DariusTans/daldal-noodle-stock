@@ -1,11 +1,5 @@
 /** App shell: brand, nav (top on desktop, bottom bar on mobile), shop switcher, user menu. */
-import {
-  BanknoteIcon,
-  LayoutDashboardIcon,
-  PackagePlusIcon,
-  SettingsIcon,
-  UserIcon,
-} from 'lucide-react';
+import { LayoutGridIcon, PackageIcon, Settings2Icon, UserIcon, WalletIcon } from 'lucide-react';
 import { useState, type ComponentType } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/app/components/ui/badge';
@@ -46,10 +40,10 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { to: '', label: 'ภาพรวม', icon: LayoutDashboardIcon, end: true },
-  { to: 'stock', label: 'เติมสต็อก', icon: PackagePlusIcon },
-  { to: 'money', label: 'เงินร้าน', icon: BanknoteIcon },
-  { to: 'settings', label: 'ตั้งค่า', icon: SettingsIcon },
+  { to: '', label: 'ภาพรวม', icon: LayoutGridIcon, end: true },
+  { to: 'stock', label: 'เติมสต็อก', icon: PackageIcon },
+  { to: 'money', label: 'เงินร้าน', icon: WalletIcon },
+  { to: 'settings', label: 'ตั้งค่า', icon: Settings2Icon },
 ];
 
 export function ShopLayout() {
@@ -86,24 +80,25 @@ function Frame() {
       >
         ข้ามไปเนื้อหา
       </a>
-      <header className="sticky top-0 z-40 border-b bg-card">
-        <div className="mx-auto flex h-14 max-w-[var(--content-width)] items-center gap-2 px-[var(--gutter)] sm:gap-4">
-          <NavLink to={`/s/${shopId}`} className="shrink-0 text-lg font-bold tracking-wide">
-            DALDAL<span className="text-primary">●</span>
+      {/* Blur only from sm: backdrop-filter would make the header the containing block of the fixed mobile nav. */}
+      <header className="sticky top-0 z-40 bg-foreground text-header-text shadow-[inset_0_1px_0_rgba(255,255,255,.12)] sm:bg-header sm:backdrop-blur-[16px]">
+        <div className="mx-auto flex h-16 max-w-[var(--content-width)] items-center gap-3 px-[var(--gutter)]">
+          <NavLink
+            to={`/s/${shopId}`}
+            aria-label="Daldal · หน้าหลัก"
+            className="flex shrink-0 items-center gap-2 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-primary/60"
+          >
+            <span className="flex size-[30px] items-center justify-center rounded-[10px] bg-primary font-bold text-primary-foreground">
+              D
+            </span>
+            <span className="text-[19px] font-[750] text-white">Daldal</span>
           </NavLink>
-          <span className="hidden min-w-0 truncate text-sm text-muted-foreground md:block">
-            {me.shopName}
-          </span>
-          {state.demo && (
-            <Badge variant="pending" className="shrink-0">
-              ข้อมูลจำลอง
-            </Badge>
-          )}
+          <span className="hidden min-w-0 max-w-40 truncate text-sm md:block">{me.shopName}</span>
           <nav
             aria-label="เมนูหลัก"
             className={cn(
-              'fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)]',
-              'sm:static sm:ml-4 sm:flex sm:flex-1 sm:gap-1 sm:border-t-0 sm:bg-transparent sm:pb-0',
+              'fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 bg-header p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur-[16px]',
+              'sm:static sm:flex sm:flex-1 sm:justify-center sm:bg-transparent sm:p-0 sm:backdrop-blur-none',
             )}
           >
             {NAV.map((n) => (
@@ -113,8 +108,11 @@ function Frame() {
                 end={n.end}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-14 flex-col items-center justify-center gap-0.5 px-2 text-xs font-medium text-muted-foreground sm:min-h-0 sm:flex-row sm:gap-2 sm:rounded-md sm:py-2 sm:text-sm',
-                    isActive && 'bg-primary-tint text-primary-text sm:bg-primary-tint',
+                    'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-primary/60',
+                    'sm:h-11 sm:min-h-0 sm:flex-row sm:gap-2 sm:rounded-full sm:px-3.5 sm:text-sm',
+                    isActive
+                      ? 'bg-primary font-[650] text-primary-foreground'
+                      : 'hover:bg-header-hover hover:text-background',
                   )
                 }
               >
@@ -123,7 +121,10 @@ function Frame() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto sm:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
+            {state.demo && (
+              <Badge className="border-transparent bg-background text-foreground">ข้อมูลจำลอง</Badge>
+            )}
             <UserMenu />
           </div>
         </div>
@@ -172,7 +173,12 @@ function UserMenu() {
     <>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="เมนูผู้ใช้">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="เมนูผู้ใช้"
+            className="text-header-text hover:bg-header-hover hover:text-background"
+          >
             <UserIcon />
           </Button>
         </SheetTrigger>

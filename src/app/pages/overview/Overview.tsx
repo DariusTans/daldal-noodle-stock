@@ -124,10 +124,10 @@ function TaskRow({ icon, title, sub, action, highlight }: {
 }) {
   return (
     <div className={cn(
-      'flex flex-wrap items-center gap-3 rounded-2xl p-3',
-      highlight ? 'border border-primary-border bg-primary-tint' : 'border border-transparent',
+      'flex flex-wrap items-center gap-3 p-3',
+      highlight ? 'rounded-2xl border border-primary-border bg-primary-tint' : '[&+&]:border-t',
     )}>
-      <IconTile icon={icon} />
+      <IconTile icon={icon} className={highlight ? 'border-0 bg-card shadow-sm' : 'border-0 bg-transparent text-primary-text'} />
       <div className="min-w-0 flex-1">
         <h3 className="font-semibold">{title}</h3>
         <div className="text-sm text-muted-foreground">{sub}</div>
