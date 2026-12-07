@@ -75,6 +75,9 @@ export const actions = {
   setPlanQty: def(obj({ date, productId: id, qty: z.number() }), (s, p, c) =>
     D.setPlanQty(s, p, c.actor.displayName),
   ),
+  setPlanVendor: def(obj({ date, productIds: z.array(id).min(1).max(500), vendorId: id.nullable() }), (s, p, c) =>
+    D.setPlanVendor(s, p, c.actor.displayName),
+  ),
   savePlan: def(obj({ date }), (s, p, c) => D.savePlan(s, p, c.actor.displayName)),
   toggleCheck: def(obj({ date, productId: id, checked: z.boolean() }), (s, p, c) =>
     D.toggleCheck(s, p, c.actor.displayName),

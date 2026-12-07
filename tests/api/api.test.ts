@@ -164,6 +164,22 @@ for (const kind of ['pglite', 'memory'] as const)
       expect(ex.body.state.rounds[DATE].exports).toHaveLength(1);
     });
 
+    it('plans a vendor per product via actions', async () => {
+      const st = await state(owner.token);
+      const [p1, p2] = st.state.rounds[DATE].posImport.rows.map((r: { productId: string }) => r.productId);
+      const add = await act(staff.token, 'addVendor', { name: 'แม็คโคร ลาดพร้าว' });
+      const vendorId = add.body.state.vendors.at(-1).id;
+      const set = await act(staff.token, 'setPlanVendor', { date: DATE, productIds: [p1, p2], vendorId });
+      expect(set.status).toBe(200);
+      expect(set.body.state.rounds[DATE].planVendor).toMatchObject({ [p1]: vendorId, [p2]: vendorId });
+      const clear = await act(owner.token, 'setPlanVendor', { date: DATE, productIds: [p1], vendorId: null });
+      expect(clear.status).toBe(200);
+      expect(p1 in clear.body.state.rounds[DATE].planVendor).toBe(false);
+      expect((await act(owner.token, 'setPlanVendor', { date: DATE, productIds: [], vendorId })).status).toBe(400);
+      expect((await act(owner.token, 'setPlanVendor', { date: DATE, productIds: [p1], vendorId, by: 'x' })).status).toBe(400);
+      expect((await act(owner.token, 'setPlanVendor', { date: DATE, productIds: [p1], vendorId: 'nope' })).status).toBe(422);
+    });
+
     it('pay with evidence reduces the fund; idempotent replay and stale revision', async () => {
       await act(owner.token, 'adjustFund', {
         fundId: 'working',
