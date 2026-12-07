@@ -10,7 +10,7 @@ export type { PosParsed } from './pos.js';
 export type { RoundStatus, StockLevel, VendorSource } from './rounds.js';
 export {
   ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows,
-  createRound, setPlanQty, setPlanVendor, plannedVendor, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
+  createRound, setPlanQty, setPlanVendor, plannedVendor, lastBills, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
 } from './rounds.js';
 export { changeFund, adjustFund } from './funds.js';
 export {

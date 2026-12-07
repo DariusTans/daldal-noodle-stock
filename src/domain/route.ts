@@ -1,5 +1,5 @@
 import type { Geo } from './geo.js';
-import { planQty, plannedVendor } from './rounds.js';
+import { lastBills, planQty, plannedVendor } from './rounds.js';
 import type { Round, ShopState } from './types.js';
 
 const R_KM = 6371;
@@ -134,12 +134,13 @@ export function roundStops(s: ShopState, round: Round): RoundStop[] {
   const products = new Map(s.products.map((p) => [p.id, p]));
   const vendors = new Map(s.vendors.map((v) => [v.id, v]));
   const groups = new Map<string, RoundStop>();
+  const bills = lastBills(s);
   for (const row of round.posImport?.rows ?? []) {
     const p = products.get(row.productId);
     if (!p) continue;
     const qty = planQty(round, p, row.left);
     if (qty <= 0) continue;
-    const vid = plannedVendor(s, round, p.id)?.vendorId;
+    const vid = plannedVendor(s, round, p.id, bills)?.vendorId;
     const v = vid ? vendors.get(vid) : undefined;
     const key = v?.id ?? '';
     let g = groups.get(key);

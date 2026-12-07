@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  DomainError, parsePosExport, planQty, plannedVendor, previousDay, recommended, stockLevel,
+  DomainError, lastBills, parsePosExport, planQty, plannedVendor, previousDay, recommended, stockLevel,
   type PosParsed, type Round, type StockLevel, type VendorSource,
 } from '@/domain';
 import { cn } from '@/app/lib/utils';
@@ -56,6 +56,9 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
     [round, state.products],
   );
 
+  // last-bill vendor per product: one pass over the history per state change, not per row/render
+  const bills = useMemo(() => lastBills(state), [state]);
+
   const levelCount = useMemo(() => {
     const n: Record<StockLevel, number> = { out: 0, low: 0, ok: 0, high: 0 };
     for (const { p, left } of rows) n[stockLevel(p.goal, left)]++;
@@ -85,7 +88,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
   const editRow = rows.find((r) => r.p.id === editing);
   const vendorName = (id: string) => state.vendors.find((v) => v.id === id)?.name ?? '—';
   /** The automatic choice for a product, i.e. what applies when this round's plan names no vendor. */
-  const autoVendor = (productId: string) => plannedVendor(state, { ...round, planVendor: {} }, productId);
+  const autoVendor = (productId: string) => plannedVendor(state, { ...round, planVendor: {} }, productId, bills);
   const openEdit = (productId: string, q: number) => {
     act.setError(null);
     setQty(String(q));
@@ -158,7 +161,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
                 {rows.map(({ p, left }) => {
                   const q = planQty(round, p, left);
                   const lv = LEVEL[stockLevel(p.goal, left)];
-                  const pv = plannedVendor(state, round, p.id);
+                  const pv = plannedVendor(state, round, p.id, bills);
                   return (
                     <TableRow key={p.id} className={lv.row}>
                       <TableCell className="whitespace-normal">{p.name}</TableCell>

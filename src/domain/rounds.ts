@@ -116,20 +116,35 @@ export const setPlanVendor = mutation<{ date: string; productIds: string[]; vend
 export type VendorSource = 'plan' | 'bill' | 'default';
 
 /**
+ * productId → vendor of its latest purchase (latest round date, then latest `at`; any round).
+ * One pass over the history: build it once per state and pass it to `plannedVendor`.
+ */
+export function lastBills(s: ShopState): Map<string, string> {
+  const last = new Map<string, { date: string; at: string; vendorId: string }>();
+  for (const r of Object.values(s.rounds))
+    for (const pu of r.purchases) {
+      if (!pu.vendorId) continue;
+      const cur = last.get(pu.productId);
+      if (!cur || r.date > cur.date || (r.date === cur.date && pu.at > cur.at))
+        last.set(pu.productId, { date: r.date, at: pu.at, vendorId: pu.vendorId });
+    }
+  return new Map([...last].map(([id, x]) => [id, x.vendorId]));
+}
+
+/**
  * Where a product is meant to be bought in `round`: this round's plan, else the vendor of its
  * latest purchase (latest round date, then latest `at`; any round), else its regular vendor.
  */
-export function plannedVendor(s: ShopState, round: Round, productId: string): { vendorId: string; source: VendorSource } | null {
+export function plannedVendor(
+  s: ShopState,
+  round: Round,
+  productId: string,
+  bills: Map<string, string> = lastBills(s),
+): { vendorId: string; source: VendorSource } | null {
   const planned = round.planVendor?.[productId];
   if (planned) return { vendorId: planned, source: 'plan' };
-  let last: { date: string; at: string; vendorId: string } | null = null;
-  for (const r of Object.values(s.rounds))
-    for (const pu of r.purchases) {
-      if (pu.productId !== productId || !pu.vendorId) continue;
-      if (!last || r.date > last.date || (r.date === last.date && pu.at > last.at))
-        last = { date: r.date, at: pu.at, vendorId: pu.vendorId };
-    }
-  if (last) return { vendorId: last.vendorId, source: 'bill' };
+  const billed = bills.get(productId);
+  if (billed) return { vendorId: billed, source: 'bill' };
   const def = s.products.find((p) => p.id === productId)?.defaultVendorId;
   return def ? { vendorId: def, source: 'default' } : null;
 }

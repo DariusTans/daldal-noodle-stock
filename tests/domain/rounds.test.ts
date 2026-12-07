@@ -5,7 +5,7 @@ import { buildOpeningCsv, applyPosImport } from '../../src/domain/pos.js';
 import {
   ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows,
   createRound, setPlanQty, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
-  setPlanVendor, plannedVendor,
+  setPlanVendor, plannedVendor, lastBills,
 } from '../../src/domain/rounds.js';
 import { validate } from '../../src/domain/validate.js';
 import type { Purchase } from '../../src/domain/types.js';
@@ -184,6 +184,18 @@ describe('planned vendor', () => {
     let t = bill(pv(), D1, 'B', 'v1', '2026-12-01T09:00:00.000Z');
     t = bill(t, D1, 'B', 'v2', '2026-12-01T10:00:00.000Z');
     expect(plannedVendor(t, t.rounds[D5], 'B')).toEqual({ vendorId: 'v2', source: 'bill' });
+  });
+  it('lastBills indexes the latest vendor per product once', () => {
+    let s = bill(pv(), D5, 'A', 'v1', '2026-12-05T01:00:00.000Z');
+    s = bill(s, D1, 'A', 'v2', '2026-12-09T01:00:00.000Z');
+    s = bill(s, D1, 'B', 'v1', '2026-12-01T09:00:00.000Z');
+    s = bill(s, D1, 'B', 'v2', '2026-12-01T10:00:00.000Z');
+    expect(lastBills(s)).toEqual(new Map([['A', 'v1'], ['B', 'v2']]));
+  });
+  it('plannedVendor uses a given bill index instead of rescanning', () => {
+    const s = pv();
+    expect(plannedVendor(s, s.rounds[D5], 'B', new Map([['B', 'v2']]))).toEqual({ vendorId: 'v2', source: 'bill' });
+    expect(plannedVendor(s, s.rounds[D5], 'A', new Map())).toEqual({ vendorId: 'v3', source: 'default' });
   });
   it('setPlanVendor sets many and clears with null', () => {
     let s = setPlanVendor(pv(), { date: D5, productIds: ['A', 'B'], vendorId: 'v1' }, 'u');
