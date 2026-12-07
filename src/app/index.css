@@ -106,3 +106,41 @@
     @apply bg-background font-sans text-foreground antialiased;
   }
 }
+
+/* Map pins (src/app/components/map/pins.ts): Leaflet divIcons drawn in CSS. */
+.daldal-pin {
+  background: transparent;
+  border: 0;
+}
+.daldal-pin > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.daldal-pin--home > span {
+  border-color: var(--foreground);
+  background: #fff;
+  font-size: 16px;
+}
+.daldal-pin--drop > span {
+  border-radius: 50% 50% 50% 0;
+  background: var(--destructive);
+  transform: rotate(-45deg);
+}
+.daldal-pin--drop > span::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #fff;
+}
