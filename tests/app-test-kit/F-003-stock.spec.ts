@@ -36,15 +36,15 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, 'รับยอด POS แล้ว เห็นตารางแผนซื้อพร้อมปุ่ม ซื้อ N ต่อสินค้า');
 
     await page.getByRole('button', { name: /^ซื้อ \d/ }).first().click();
-    await page.getByLabel('จำนวนที่จะซื้อ').fill('5');
-    await page.getByRole('button', { name: 'ใช้แผนนี้' }).click();
+    await page.getByLabel(/^จำนวนที่วางแผนจะซื้อ/).fill('5');
     await page.getByRole('button', { name: 'บันทึกแผน' }).click();
-    await toast(page, 'บันทึกแผนแล้ว');
+    await toast(page, 'บันทึกจำนวนในแผนแล้ว');
     const check = page.getByRole('checkbox').first();
     await check.click();
     await expect(check).toBeChecked();
 
     await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
     await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
     await page.getByLabel(/^จำนวนซื้อจริง/).fill('3');
     await page.getByLabel('ยอดเงินในบิล (บาท)').fill('150');
@@ -118,8 +118,8 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     const first = page.getByRole('button', { name: /^ซื้อ \d/ }).first();
     const before = (await first.innerText()).trim();
     await first.click();
-    await page.getByLabel('จำนวนที่จะซื้อ').fill('-3');
-    await page.getByRole('button', { name: 'ใช้แผนนี้' }).click();
+    await page.getByLabel(/^จำนวนที่วางแผนจะซื้อ/).fill('-3');
+    await page.getByRole('button', { name: 'บันทึกแผน' }).click();
     await expect(alert(page)).toContainText('จำนวนต้องไม่ติดลบ');
     await evidence(page, 'กรอกจำนวนแผนซื้อ -3 เห็นข้อความ จำนวนต้องไม่ติดลบ');
     await page.keyboard.press('Escape');
@@ -128,19 +128,19 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, `ปิดหน้าต่างแล้ว แผนซื้อแถวแรกยังเป็น "${before}" ไม่ถูกเปลี่ยนเป็นค่าติดลบ`);
   });
 
-  test('TC-018 | เน็ตหลุดตอนบันทึกแผนต้องเห็นข้อความ แล้วบันทึกใหม่ได้', async ({ page, context }) => {
+  test('TC-018 | เน็ตหลุดตอนยืนยันแผน (ไปบันทึกของซื้อ) ต้องเห็นข้อความ แล้วกดใหม่ได้', async ({ page, context }) => {
     await openStock(page);
     await createRound(page, uniqueDate());
     await importPos(page);
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'บันทึกแผน' }).click();
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
     await expect(alert(page)).toContainText('เชื่อมต่อระบบไม่ได้');
-    await expect(page.getByRole('button', { name: 'บันทึกแผน' })).toBeEnabled();
-    await evidence(page, 'เน็ตหลุดตอนบันทึกแผน เห็นข้อความ เชื่อมต่อระบบไม่ได้ และปุ่มบันทึกแผนกดได้อีก');
+    await expect(page.getByRole('button', { name: 'ไปบันทึกของซื้อ' })).toBeEnabled();
+    await evidence(page, 'เน็ตหลุดตอนยืนยันแผน เห็นข้อความ เชื่อมต่อระบบไม่ได้ และปุ่มไปบันทึกของซื้อกดได้อีก');
     await context.setOffline(false);
-    await page.getByRole('button', { name: 'บันทึกแผน' }).click();
-    await toast(page, 'บันทึกแผนแล้ว');
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
     await expect(alert(page)).toHaveCount(0);
-    await evidence(page, 'เน็ตกลับมาแล้วกดบันทึกแผนอีกครั้ง เห็นข้อความ บันทึกแผนแล้ว');
+    await evidence(page, 'เน็ตกลับมาแล้วกดไปบันทึกของซื้ออีกครั้ง เห็นข้อความ ยืนยันแผนซื้อแล้ว');
   });
 });

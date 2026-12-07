@@ -88,10 +88,36 @@ const leftOf = (r: Round, productId: string): number => r.posImport?.rows.find((
 export const computedOpening = (r: Round, p: Product): number =>
   roundQty(Math.max(0, leftOf(r, p.id)) + boughtPosQty(r, p));
 
-export function openingRows(s: ShopState, date: string): { productId: string; computed: number; override: Override | null; qty: number }[] {
+export interface OpeningRow {
+  productId: string;
+  /** Left at closing (never negative), in POS units. */
+  left: number;
+  /** Bought this round, converted to POS units. */
+  bought: number;
+  computed: number;
+  override: Override | null;
+  qty: number;
+}
+
+/** "ซื้อแล้ว x/y": ticked items among the products this round's plan wants to buy. */
+export function planProgress(s: ShopState, r: Round): { checked: number; total: number } {
+  let checked = 0;
+  let total = 0;
+  for (const row of r.posImport?.rows ?? []) {
+    const p = s.products.find((x) => x.id === row.productId);
+    if (!p || planQty(r, p, row.left) <= 0) continue;
+    total++;
+    if (r.checks[p.id]) checked++;
+  }
+  return { checked, total };
+}
+
+export const purchasesTotal = (r: Round): number => r.purchases.reduce((n, p) => n + p.amount, 0);
+
+export function openingRows(s: ShopState, date: string): OpeningRow[] {
   const r = s.rounds[date];
   if (!r) return fail(`ไม่พบรอบเติมสต็อกวันที่ ${date}`);
-  const out: { productId: string; computed: number; override: Override | null; qty: number }[] = [];
+  const out: OpeningRow[] = [];
   // Products bought this round stay in the opening even if a later POS file dropped them (left counts as 0).
   const ids = (r.posImport?.rows ?? []).map((x) => x.productId);
   for (const pu of r.purchases) if (!ids.includes(pu.productId)) ids.push(pu.productId);
@@ -100,7 +126,10 @@ export function openingRows(s: ShopState, date: string): { productId: string; co
     if (!p) continue;
     const computed = computedOpening(r, p);
     const override = r.overrides[p.id] ?? null;
-    out.push({ productId: p.id, computed, override, qty: override ? override.qty : computed });
+    out.push({
+      productId: p.id, left: Math.max(0, leftOf(r, p.id)), bought: boughtPosQty(r, p),
+      computed, override, qty: override ? override.qty : computed,
+    });
   }
   return out;
 }

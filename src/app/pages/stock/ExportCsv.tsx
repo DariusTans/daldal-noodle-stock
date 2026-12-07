@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Download } from 'lucide-react';
 import { buildOpeningCsv, DomainError } from '@/domain';
 import { Button } from '@/app/components/ui/button';
 import {
@@ -32,9 +33,9 @@ export function useCsvExport(): { start: (date: string) => void; dialog: ReactNo
     <Dialog open={!!date} onOpenChange={(o) => !o && setDate(null)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>ส่งออก CSV</DialogTitle>
+          <DialogTitle>ส่งออกยอดเปิดร้าน</DialogTitle>
           <DialogDescription>
-            ไฟล์จะใช้ยอดเปิดร้านที่บันทึกไว้ของรอบ {date ? fmtDate(date) : ''}
+            รอบ {date ? fmtDate(date) : ''} · ดาวน์โหลดไฟล์ CSV จากยอดที่บันทึกไว้
           </DialogDescription>
         </DialogHeader>
         {date && date !== Object.keys(state.rounds).sort().at(-1) && (
@@ -44,7 +45,8 @@ export function useCsvExport(): { start: (date: string) => void; dialog: ReactNo
         )}
         <ErrorText text={error ?? exp.error} />
         <DialogFooter>
-          <Button onClick={doExport} disabled={exp.pending}>ดาวน์โหลด CSV</Button>
+          <Button variant="outline" onClick={() => setDate(null)}>ยกเลิก</Button>
+          <Button onClick={doExport} disabled={exp.pending}><Download /> ดาวน์โหลด CSV</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

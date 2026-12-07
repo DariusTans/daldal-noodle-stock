@@ -139,6 +139,12 @@
   }
 }
 
+/* Indeterminate progress (bill reading). */
+@keyframes scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
 /* Map pins (src/app/components/map/pins.ts): Leaflet divIcons drawn in CSS. */
 .daldal-pin {
   background: transparent;

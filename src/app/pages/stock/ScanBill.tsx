@@ -157,7 +157,7 @@ export function ScanBill({ round }: { round: Round }) {
   };
 
   return (
-    <div className="w-full space-y-1 sm:w-auto">
+    <div className="max-sm:flex-1">
       <input
         ref={input}
         type="file"
@@ -167,19 +167,31 @@ export function ScanBill({ round }: { round: Round }) {
         aria-label="รูปบิล"
         onChange={(e) => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }}
       />
-      <Button className="h-14 w-full text-base sm:h-10 sm:w-auto sm:text-sm" onClick={() => input.current?.click()} disabled={reading}>
-        <CameraIcon className="size-5" /> สแกนบิล
+      <Button
+        variant="outline"
+        className="w-full sm:w-auto"
+        title="ถ่ายบิลทั้งใบให้เห็นชัด ระบบจะอ่านรายการให้ตรวจก่อนบันทึก"
+        onClick={() => input.current?.click()}
+        disabled={reading}
+      >
+        <CameraIcon /> สแกนบิล
       </Button>
-      <p className="text-xs text-muted-foreground">ถ่ายบิลทั้งใบให้เห็นชัด ระบบจะอ่านรายการให้ตรวจก่อนบันทึก</p>
       {!draft && <ErrorText text={error} />}
 
       {/* reading */}
       <Dialog open={reading}>
-        <DialogContent className="max-w-xs gap-3 text-center [&>button:last-child]:hidden" onInteractOutside={(e) => e.preventDefault()}>
-          <DialogTitle className="text-base">กำลังอ่านบิล…</DialogTitle>
-          <DialogDescription className="sr-only">รอสักครู่</DialogDescription>
-          {preview && <img src={preview} alt="" className="mx-auto max-h-48 rounded-lg border object-contain" />}
-          <Loader2Icon className="mx-auto size-8 animate-spin text-primary-text" />
+        <DialogContent className="max-w-sm gap-3 [&>button:last-child]:hidden" onInteractOutside={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>อ่านบิล</DialogTitle>
+            <DialogDescription>กำลังเตรียมผลอ่านให้คนตรวจ</DialogDescription>
+          </DialogHeader>
+          {preview && <img src={preview} alt="" className="mx-auto max-h-40 rounded-xl border object-contain" />}
+          <div className="h-2 overflow-hidden rounded-full bg-primary-tint" role="progressbar" aria-label="กำลังอ่านบิล">
+            <div className="h-full w-1/2 animate-[scan_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
+          </div>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2Icon className="size-4 animate-spin" aria-hidden /> กำลังอ่านรายการจากบิล…
+          </p>
         </DialogContent>
       </Dialog>
 
@@ -187,8 +199,8 @@ export function ScanBill({ round }: { round: Round }) {
       <Dialog open={!!draft} onOpenChange={(o) => !o && close()}>
         <DialogContent className={SHEET_DIALOG} onInteractOutside={(e) => e.preventDefault()}>
           <DialogHeader className="border-b px-4 pt-4 pb-3 pr-12 sm:px-6">
-            <DialogTitle>ตรวจบิล</DialogTitle>
-            <DialogDescription>แก้ให้ตรงกับบิล แล้วกดยืนยัน (ตัวอ่านบิลตอนนี้เป็นตัวจำลอง)</DialogDescription>
+            <DialogTitle>ตรวจข้อมูลที่อ่านจากบิล</DialogTitle>
+            <DialogDescription>ตรวจจำนวนและยอดเงินให้ตรงกับบิลก่อนยืนยัน (ตัวอ่านบิลตอนนี้เป็นตัวจำลอง)</DialogDescription>
           </DialogHeader>
 
           {draft && (

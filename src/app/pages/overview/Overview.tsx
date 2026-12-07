@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { CalendarClock, CalendarDays, ChevronRight, ClipboardList, Download, Package, Plus, type LucideIcon } from 'lucide-react';
 import { ROUND_STATUS_LABEL, formatBaht, requestsDue, roundStatus } from '@/domain';
 import { Button } from '@/app/components/ui/button';
@@ -10,15 +10,14 @@ import { StatusChip } from '../../components/StatusChip';
 import { ROUND_TONE } from '../../lib/status';
 import { cn } from '../../lib/utils';
 import { fmtDate, todayBangkok } from '../../lib/format';
-import { useAction, useShop } from '../../state';
-import { ErrorText } from '../stock/common';
+import { useShop } from '../../state';
+import { useCreateRound } from '../stock/CreateRound';
 import { useCsvExport } from '../stock/ExportCsv';
 import { PlanChart, StatusChart, StockoutChart, WeeklyChart } from './charts';
 
 export function Overview() {
   const { shopId, state } = useShop();
-  const nav = useNavigate();
-  const create = useAction();
+  const create = useCreateRound();
   const csv = useCsvExport();
   const today = todayBangkok();
   const round = state.rounds[today];
@@ -31,9 +30,6 @@ export function Overview() {
   const dueSum = dueList.reduce((n, q) => n + q.amount, 0);
   const base = `/s/${shopId}`;
 
-  const createToday = async () => {
-    if (await create.run('createRound', { date: today }, 'สร้างรอบแล้ว')) nav(`${base}/stock/${today}`);
-  };
 
   return (
     <div className="space-y-8">
@@ -63,12 +59,11 @@ export function Overview() {
                 {round ? (
                   <Button size="sm" asChild><Link to={`${base}/stock/${today}`}>เปิดรอบวันนี้ <ChevronRight /></Link></Button>
                 ) : (
-                  <Button size="sm" onClick={createToday} disabled={create.pending}>สร้างรอบวันนี้ <Plus /></Button>
+                  <Button size="sm" onClick={create.start}>สร้างรอบวันนี้ <Plus /></Button>
                 )}
               </>
             }
           />
-          <ErrorText text={create.error} />
           <TaskRow
             icon={ClipboardList}
             title="คำขอรออนุมัติ"
@@ -115,6 +110,7 @@ export function Overview() {
         </div>
       </section>
       {csv.dialog}
+      {create.dialog}
     </div>
   );
 }

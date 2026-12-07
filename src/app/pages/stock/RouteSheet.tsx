@@ -82,7 +82,7 @@ function Items({ stop }: { stop: RoundStop }) {
   return (
     <ul className="text-sm text-muted-foreground">
       {stop.items.map((i) => (
-        <li key={i.productId}>{i.name} · {fmtQty(i.qty, i.unit)}</li>
+        <li key={i.productId}>{i.name} <span className="tabular-nums">{fmtQty(i.qty, i.unit)}</span></li>
       ))}
     </ul>
   );
@@ -116,8 +116,8 @@ export function RouteSheet({ round, open, onOpenChange }: { round: Round; open: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={SHEET_DIALOG}>
         <DialogHeader className="border-b px-4 pt-4 pb-3 pr-12 sm:px-6">
-          <DialogTitle>เส้นทางไปซื้อของ · {fmtDate(round.date)}</DialogTitle>
-          <DialogDescription>ลำดับร้านแนะนำจากระยะเส้นตรง โดยประมาณ</DialogDescription>
+          <DialogTitle>ลำดับร้านแนะนำ</DialogTitle>
+          <DialogDescription>รอบ {fmtDate(round.date)} · เรียงจากระยะเส้นตรงโดยประมาณ</DialogDescription>
         </DialogHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
           {stops.length === 0 && <p className="text-sm text-muted-foreground">ยังไม่มีรายการในแผนซื้อ</p>}

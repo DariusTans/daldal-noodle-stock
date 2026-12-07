@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ROUND_STATUS_LABEL, roundStatus } from '@/domain';
-import { Badge } from '@/app/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import { LockIcon, PencilIcon } from 'lucide-react';
+import { ROUND_STATUS_LABEL, defaultStep, roundStatus, roundSteps, type StepKey } from '@/domain';
+import { Button } from '@/app/components/ui/button';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/app/components/ui/dialog';
+import { PageHeader } from '../../components/PageHeader';
+import { StatusChip } from '../../components/StatusChip';
+import { Stepper } from '../../components/Stepper';
+import { ROUND_TONE } from '../../lib/status';
 import { fmtDate } from '../../lib/format';
 import { useShop } from '../../state';
 import { StepOpening } from './StepOpening';
@@ -11,46 +18,64 @@ import { StepPurchases } from './StepPurchases';
 
 export function Round() {
   const { date = '' } = useParams();
-  const { shopId, state } = useShop();
+  const { shopId, state, me } = useShop();
   const nav = useNavigate();
   const round = state.rounds[date];
-  const [tab, setTab] = useState(() => {
-    if (!round) return 'plan';
-    const st = roundStatus(round);
-    return st === 'recordPurchases' ? 'purchases' : st === 'awaitingPos' || st === 'reviewPlan' ? 'plan' : 'opening';
-  });
+  const [step, setStep] = useState<StepKey>(() => (round ? defaultStep(round) : 'plan'));
+  /** D-5: an exported round is read-only until the user chooses to edit it. */
+  const [unlocked, setUnlocked] = useState(false);
+  const [askEdit, setAskEdit] = useState(false);
+  const list = `/s/${shopId}/stock`;
   if (!round)
     return (
       <p className="py-8 text-center text-muted-foreground">
-        ไม่พบรอบนี้ <Link className="underline" to={`/s/${shopId}/stock`}>กลับไปรายการรอบ</Link>
+        ไม่พบรอบนี้ <Link className="underline" to={list}>กลับไปรายการรอบ</Link>
       </p>
     );
   const st = roundStatus(round);
+  const steps = roundSteps(round);
+  const current = steps.find((s) => s.key === step)?.state === 'locked' ? 'plan' : step;
+  const readOnly = st === 'exported' && !unlocked;
+
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={`/s/${shopId}/stock`} className="text-sm text-muted-foreground underline">
-          เติมสต็อก
-        </Link>
-        <h1 className="text-xl font-semibold">รอบวันที่ {fmtDate(date)}</h1>
-        <Badge variant="outline">{ROUND_STATUS_LABEL[st]}</Badge>
+    <section className="space-y-5">
+      <PageHeader
+        back={{ to: list, label: 'รอบเติมสต็อกทั้งหมด' }}
+        title="รอบเติมสต็อก"
+        description={`${fmtDate(date)} · ${me.shopName}`}
+        actions={<StatusChip tone={ROUND_TONE[st]}>{ROUND_STATUS_LABEL[st]}</StatusChip>}
+      />
+      {readOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success-border bg-lime/30 px-4 py-3 text-sm">
+          <span className="flex items-center gap-2"><LockIcon className="size-4" aria-hidden /> รอบนี้ส่งออกแล้ว ดูได้อย่างเดียว</span>
+          <Button size="sm" variant="outline" onClick={() => setAskEdit(true)}><PencilIcon /> แก้ไขรอบนี้</Button>
+        </div>
+      )}
+      <Stepper steps={steps} value={current} onChange={setStep} />
+      <div role="tabpanel" aria-label={steps.find((s) => s.key === current)?.label}>
+        {current === 'plan' && <StepPlan round={round} readOnly={readOnly} onNext={() => setStep('purchases')} />}
+        {current === 'purchases' && (
+          <StepPurchases round={round} readOnly={readOnly} onBack={() => setStep('plan')} onNext={() => setStep('opening')} />
+        )}
+        {current === 'opening' && (
+          <StepOpening round={round} readOnly={readOnly} onBack={() => setStep('purchases')} onDone={() => nav(list)} />
+        )}
       </div>
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="w-full">
-          <TabsTrigger value="plan">1 แผนซื้อ</TabsTrigger>
-          <TabsTrigger value="purchases">2 บันทึกของซื้อ</TabsTrigger>
-          <TabsTrigger value="opening">3 ยอดเปิดร้าน</TabsTrigger>
-        </TabsList>
-        <TabsContent value="plan">
-          <StepPlan round={round} onNext={() => setTab('purchases')} />
-        </TabsContent>
-        <TabsContent value="purchases">
-          <StepPurchases round={round} onNext={() => setTab('opening')} />
-        </TabsContent>
-        <TabsContent value="opening">
-          <StepOpening round={round} onDone={() => nav(`/s/${shopId}/stock`)} />
-        </TabsContent>
-      </Tabs>
+
+      <Dialog open={askEdit} onOpenChange={setAskEdit}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>แก้ไขรอบที่ส่งออกแล้ว?</DialogTitle>
+            <DialogDescription>
+              ไฟล์ที่ส่งออกไปแล้วจะไม่เปลี่ยนตาม ถ้าแก้ยอดเปิดร้าน ต้องบันทึกยอดเปิดร้านและส่งออกไฟล์ใหม่อีกครั้ง
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAskEdit(false)}>ยกเลิก</Button>
+            <Button onClick={() => { setUnlocked(true); setAskEdit(false); }}>แก้ไขรอบนี้</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
