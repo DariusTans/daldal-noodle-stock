@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm, planRoute } from '../../src/domain/route.js';
-import type { Geo } from '../../src/domain/types.js';
+import { haversineKm, planRoute, roundStops } from '../../src/domain/route.js';
+import { emptyShop } from '../../src/domain/empty.js';
+import type { Geo, Product, Round, ShopState } from '../../src/domain/types.js';
 
 const BKK: Geo = { lat: 13.7563, lng: 100.5018 };
 const CNX: Geo = { lat: 18.7883, lng: 98.9853 };
@@ -103,5 +104,42 @@ describe('planRoute', () => {
     const got = planRoute(BKK, stops, { returnToStart: true });
     expect(new Set(got.order).size).toBe(25);
     expect(got.legsKm).toHaveLength(26);
+  });
+});
+
+describe('roundStops', () => {
+  const prod = (id: string, vendor: string | null, goal: number): Product => ({
+    id, sku: id, handle: id, name: `P${id}`, category: 'c', cost: 0, tracked: true, posRow: {}, goal,
+    posUnit: 'ชิ้น', buyUnit: 'ชิ้น', ratio: 1, defaultVendorId: vendor, active: true,
+  });
+  const round = (rows: { productId: string; left: number }[] | null): Round => ({
+    date: '2026-12-07', createdAt: '', createdBy: '', plan: {}, planSaved: null, checks: {}, purchases: [],
+    overrides: {}, opening: null, openingStale: false, exports: [],
+    posImport: rows && { fileName: 'f.csv', location: '', importedAt: '', by: '', rows },
+  });
+  const state = (): ShopState => ({
+    ...emptyShop(),
+    vendors: [{ id: 'v1', name: 'Makro', geo: { lat: 13.8, lng: 100.5 } }, { id: 'v2', name: 'ตลาด' }],
+    products: [prod('A', 'v1', 10), prod('B', 'v2', 5), prod('C', null, 2), prod('D', 'v1', 0)],
+  });
+
+  it('groups planned items by default vendor', () => {
+    const r = round(['A', 'B', 'C', 'D'].map((productId) => ({ productId, left: 0 })));
+    const stops = roundStops(state(), r);
+    expect(stops).toHaveLength(3);
+    expect(stops[0]).toEqual({
+      vendorId: 'v1', name: 'Makro', geo: { lat: 13.8, lng: 100.5 },
+      items: [{ productId: 'A', name: 'PA', qty: 10, unit: 'ชิ้น' }],
+    });
+    expect(stops[1]).toMatchObject({ vendorId: 'v2', name: 'ตลาด', geo: null });
+    expect(stops[2]).toMatchObject({ vendorId: null, name: 'ยังไม่ระบุร้าน', geo: null, items: [{ productId: 'C', qty: 2 }] });
+  });
+  it('uses the saved plan quantity', () => {
+    const r = { ...round([{ productId: 'A', left: 0 }]), plan: { A: 3 } };
+    expect(roundStops(state(), r)[0].items[0].qty).toBe(3);
+    expect(roundStops(state(), { ...r, plan: { A: 0 } })).toEqual([]);
+  });
+  it('no POS import → no stops', () => {
+    expect(roundStops(state(), round(null))).toEqual([]);
   });
 });

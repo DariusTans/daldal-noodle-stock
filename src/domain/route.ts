@@ -1,4 +1,6 @@
 import type { Geo } from './geo.js';
+import { planQty } from './rounds.js';
+import type { Round, ShopState } from './types.js';
 
 const R_KM = 6371;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -113,4 +115,38 @@ function heuristic(start: Geo, stops: RouteStop[], back: boolean): RouteStop[] {
     if (!improved) break;
   }
   return seq;
+}
+
+export interface RoundStop {
+  vendorId: string | null;
+  name: string;
+  geo: Geo | null;
+  items: { productId: string; name: string; qty: number; unit: string }[];
+}
+export const NO_VENDOR_NAME = 'ยังไม่ระบุร้าน';
+
+/**
+ * Where this round's shopping happens: planned items (plan qty > 0) grouped by the product's
+ * default vendor, in first-appearance order of the POS rows. Products without a default vendor
+ * form one `vendorId: null` group.
+ */
+export function roundStops(s: ShopState, round: Round): RoundStop[] {
+  const products = new Map(s.products.map((p) => [p.id, p]));
+  const vendors = new Map(s.vendors.map((v) => [v.id, v]));
+  const groups = new Map<string, RoundStop>();
+  for (const row of round.posImport?.rows ?? []) {
+    const p = products.get(row.productId);
+    if (!p) continue;
+    const qty = planQty(round, p, row.left);
+    if (qty <= 0) continue;
+    const v = p.defaultVendorId ? vendors.get(p.defaultVendorId) : undefined;
+    const key = v?.id ?? '';
+    let g = groups.get(key);
+    if (!g) {
+      g = { vendorId: v?.id ?? null, name: v?.name ?? NO_VENDOR_NAME, geo: v?.geo ?? null, items: [] };
+      groups.set(key, g);
+    }
+    g.items.push({ productId: p.id, name: p.name, qty, unit: p.posUnit });
+  }
+  return [...groups.values()];
 }

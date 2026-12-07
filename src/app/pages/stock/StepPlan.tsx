@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  DomainError, parsePosExport, planQty, previousDay, recommended, stockLevel,
+  DomainError, parsePosExport, planQty, previousDay, recommended, roundStops, stockLevel,
   type PosParsed, type Round, type StockLevel,
 } from '@/domain';
 import { cn } from '@/app/lib/utils';
@@ -86,18 +86,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
     if (await act.run('setPlanQty', { date, productId: editing, qty: Number(qty) })) setEditing(null);
   };
 
-  const byVendor = useMemo(() => {
-    const m = new Map<string, { name: string; items: { name: string; qty: number; unit: string }[] }>();
-    for (const { p, left } of rows) {
-      const q = planQty(round, p, left);
-      if (q <= 0) continue;
-      const v = state.vendors.find((x) => x.id === p.defaultVendorId);
-      const key = v?.id ?? '-';
-      if (!m.has(key)) m.set(key, { name: v?.name ?? 'ยังไม่ระบุร้าน', items: [] });
-      m.get(key)!.items.push({ name: p.name, qty: q, unit: p.posUnit });
-    }
-    return [...m.values()];
-  }, [rows, round, state]);
+  const byVendor = useMemo(() => roundStops(state, round), [round, state]);
 
   return (
     <div className="space-y-4">
@@ -246,11 +235,11 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
           <div className="space-y-4 overflow-y-auto px-4 pb-4">
             {byVendor.length === 0 && <p className="text-sm text-muted-foreground">ยังไม่มีรายการในแผนซื้อ</p>}
             {byVendor.map((v) => (
-              <div key={v.name}>
+              <div key={v.vendorId ?? '-'}>
                 <h3 className="font-medium">{v.name}</h3>
                 <ul className="text-sm text-muted-foreground">
                   {v.items.map((i) => (
-                    <li key={i.name}>{i.name} · {fmtQty(i.qty, i.unit)}</li>
+                    <li key={i.productId}>{i.name} · {fmtQty(i.qty, i.unit)}</li>
                   ))}
                 </ul>
               </div>
