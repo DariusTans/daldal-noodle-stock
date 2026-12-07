@@ -1,4 +1,4 @@
-import type { FundId, ShopState } from './types.js';
+import type { FundId, Geo, ShopState } from './types.js';
 import { emptyShop } from './empty.js';
 import { withRuntime } from './runtime.js';
 import { parseCsv, toCsv } from './csv.js';
@@ -6,7 +6,7 @@ import { parsePosExport, applyPosImport } from './pos.js';
 import { createRound, setPlanQty, savePlan, savePurchase, saveOpening, recordExport, planQty } from './rounds.js';
 import { adjustFund } from './funds.js';
 import { createRequest, approveRequest, returnRequest, payRequest } from './requests.js';
-import { saveProduct, addVendor } from './catalog.js';
+import { saveProduct, addVendor, setHome } from './catalog.js';
 import { DEMO_POS_CSV } from './demo-pos.js';
 
 const ACTOR = 'เจ้าของร้าน (ตัวอย่าง)';
@@ -17,6 +17,17 @@ const BY_CATEGORY: Record<string, string> = {
   'ของสดแปรรูป': 'ฟาร์มไข่ตัวอย่าง', 'ผัก': 'แผงผักตัวอย่าง', 'เมนูข้าว': 'ร้านเส้นตัวอย่าง', 'เดลิเวอรี่': 'ร้านบรรจุภัณฑ์ตัวอย่าง',
 };
 const FALLBACK_VENDOR = 'ร้านค้าส่งตัวอย่าง';
+/** Sample locations (Lat Phrao, Bangkok): our shop and each sample vendor 2–12 km around it. */
+const DEMO_HOME: Geo = { lat: 13.816, lng: 100.56 };
+const DEMO_GEO: Record<string, Geo> = {
+  'ร้านเส้นตัวอย่าง': { lat: 13.846, lng: 100.585 },
+  'ฟาร์มไข่ตัวอย่าง': { lat: 13.771, lng: 100.62 },
+  'ตลาดสดตัวอย่าง': { lat: 13.836, lng: 100.545 },
+  'แผงผักตัวอย่าง': { lat: 13.841, lng: 100.55 },
+  'ร้านค้าส่งตัวอย่าง': { lat: 13.756, lng: 100.59 },
+  'ร้านวัตถุดิบเกาหลีตัวอย่าง': { lat: 13.746, lng: 100.52 },
+  'ร้านบรรจุภัณฑ์ตัวอย่าง': { lat: 13.871, lng: 100.63 },
+};
 const EVIDENCE = { evidenceId: 'demo-evidence', evidenceName: 'GT-ตัวอย่างหลักฐาน.jpg' };
 
 function mulberry32(seed: number): () => number {
@@ -53,7 +64,8 @@ function build(): ShopState {
     const at = (date: string, hour = 9) => { base = Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00+07:00`); tick = 0; };
     at(DATES[0]);
     let s: ShopState = { ...emptyShop(), demo: true, location: 'DALDAL.NOODLEHOUSE' };
-    for (const v of VENDORS) s = addVendor(s, { name: v }, ACTOR);
+    s = setHome(s, { geo: DEMO_HOME }, ACTOR);
+    for (const v of VENDORS) s = addVendor(s, { name: v, geo: DEMO_GEO[v] }, ACTOR);
     const vid = (name: string) => s.vendors.find((v) => v.name === name)!.id;
 
     DATES.forEach((date, i) => {
