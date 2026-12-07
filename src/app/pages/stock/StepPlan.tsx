@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  DomainError, parsePosExport, planQty, previousDay, recommended, roundStops, stockLevel,
+  DomainError, parsePosExport, planQty, previousDay, recommended, stockLevel,
   type PosParsed, type Round, type StockLevel,
 } from '@/domain';
 import { cn } from '@/app/lib/utils';
@@ -12,13 +12,11 @@ import {
 } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
-import {
-  Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
-} from '@/app/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
 import { fmtDate, fmtQty } from '../../lib/format';
 import { useAction, useShop } from '../../state';
 import { ErrorText } from './common';
+import { RouteSheet } from './RouteSheet';
 
 /** Colour and word for each stock level; the word keeps it readable without colour. */
 const LEVEL: Record<StockLevel, { label: string; chip: string; row: string }> = {
@@ -86,7 +84,6 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
     if (await act.run('setPlanQty', { date, productId: editing, qty: Number(qty) })) setEditing(null);
   };
 
-  const byVendor = useMemo(() => roundStops(state, round), [round, state]);
 
   return (
     <div className="space-y-4">
@@ -226,27 +223,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
         </DialogContent>
       </Dialog>
 
-      <Sheet open={vendorsOpen} onOpenChange={setVendorsOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>ลำดับร้านแนะนำ</SheetTitle>
-            <SheetDescription>ร้านที่มีของในแผนซื้อ</SheetDescription>
-          </SheetHeader>
-          <div className="space-y-4 overflow-y-auto px-4 pb-4">
-            {byVendor.length === 0 && <p className="text-sm text-muted-foreground">ยังไม่มีรายการในแผนซื้อ</p>}
-            {byVendor.map((v) => (
-              <div key={v.vendorId ?? '-'}>
-                <h3 className="font-medium">{v.name}</h3>
-                <ul className="text-sm text-muted-foreground">
-                  {v.items.map((i) => (
-                    <li key={i.productId}>{i.name} · {fmtQty(i.qty, i.unit)}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </SheetContent>
-      </Sheet>
+      <RouteSheet round={round} open={vendorsOpen} onOpenChange={setVendorsOpen} />
     </div>
   );
 }
