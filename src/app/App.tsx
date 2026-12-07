@@ -33,6 +33,10 @@ const router = createBrowserRouter([
       { path: '*', element: <Navigate to=".." replace /> },
     ],
   },
+  // dev-only primitives showcase; the lazy import is dropped from production builds
+  ...(import.meta.env.DEV
+    ? [{ path: '/dev/ui', lazy: async () => ({ Component: (await import('./pages/dev/UiKit')).UiKit }) }]
+    : []),
   { path: '*', element: <Navigate to="/" replace /> },
 ]);
 

@@ -7,9 +7,9 @@ export { withRuntime, nowIso } from './runtime.js';
 export { parseCsv, toCsv } from './csv.js';
 export { posColumns, parsePosExport, applyPosImport, buildOpeningCsv } from './pos.js';
 export type { PosParsed } from './pos.js';
-export type { RoundStatus, StockLevel, VendorSource } from './rounds.js';
+export type { RoundStatus, StockLevel, VendorSource, StepKey, StepState, RoundStep } from './rounds.js';
 export {
-  ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows,
+  ROUND_STATUS_LABEL, roundStatus, ROUND_STEP_LABEL, roundSteps, defaultStep, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows,
   createRound, setPlanQty, setPlanVendor, plannedVendor, lastBills, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
 } from './rounds.js';
 export { changeFund, adjustFund } from './funds.js';

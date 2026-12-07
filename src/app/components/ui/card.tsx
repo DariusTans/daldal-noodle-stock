@@ -5,7 +5,7 @@ function Card({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'flex flex-col gap-4 rounded-xl border bg-card py-5 text-card-foreground shadow-sm',
+        'flex flex-col gap-4 rounded-[var(--radius-card)] border border-card-border bg-card/95 py-5 text-card-foreground shadow-card',
         className,
       )}
       {...props}
@@ -24,8 +24,16 @@ const CardDescription = ({ className, ...props }: React.ComponentProps<'div'>) =
 const CardContent = ({ className, ...props }: React.ComponentProps<'div'>) => (
   <div className={cn('px-5', className)} {...props} />
 );
-const CardFooter = ({ className, ...props }: React.ComponentProps<'div'>) => (
-  <div className={cn('flex items-center px-5', className)} {...props} />
+/** `band`: beige footer strip across the card bottom (prototype step footers). */
+const CardFooter = ({ className, band, ...props }: React.ComponentProps<'div'> & { band?: boolean }) => (
+  <div
+    className={cn(
+      'flex items-center px-5',
+      band && '-mb-5 mt-auto flex-wrap gap-3 rounded-b-[inherit] border-t bg-muted/70 py-3',
+      className,
+    )}
+    {...props}
+  />
 );
 
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };

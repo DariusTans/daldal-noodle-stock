@@ -7,7 +7,7 @@ const Table = ({ className, ...props }: React.ComponentProps<'table'>) => (
   </div>
 );
 const TableHeader = ({ className, ...props }: React.ComponentProps<'thead'>) => (
-  <thead className={cn('[&_tr]:border-b', className)} {...props} />
+  <thead className={cn('bg-muted/70 [&_tr]:border-b [&_tr]:hover:bg-transparent', className)} {...props} />
 );
 const TableBody = ({ className, ...props }: React.ComponentProps<'tbody'>) => (
   <tbody className={cn('[&_tr:last-child]:border-0', className)} {...props} />
@@ -20,7 +20,10 @@ const TableRow = ({ className, ...props }: React.ComponentProps<'tr'>) => (
 );
 const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
   <th
-    className={cn('h-10 px-2 text-left align-middle font-medium whitespace-nowrap', className)}
+    className={cn(
+      'h-10 px-2 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground',
+      className,
+    )}
     {...props}
   />
 );

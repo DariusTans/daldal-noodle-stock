@@ -93,7 +93,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <Toaster position="bottom-center" />
+      {/* bottom-right like the prototype; offsets keep toasts clear of the sticky action bar and the mobile bottom nav */}
+      <Toaster position="bottom-right" offset={{ bottom: 96, right: 24 }} mobileOffset={{ bottom: 141 }} />
     </ToastContext.Provider>
   );
 }

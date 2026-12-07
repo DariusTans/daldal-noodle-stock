@@ -176,7 +176,7 @@ function UserMenu() {
             <UserIcon />
           </Button>
         </SheetTrigger>
-        <SheetContent>
+        <SheetContent className="sm:max-w-sm">
           <SheetHeader>
             <SheetTitle>{me.displayName}</SheetTitle>
             <SheetDescription>{roleName(me.role)}</SheetDescription>

@@ -22,6 +22,40 @@ export function roundStatus(r: Round): RoundStatus {
   return 'exported';
 }
 
+export type StepKey = 'plan' | 'purchases' | 'opening';
+export type StepState = 'done' | 'current' | 'todo' | 'locked';
+export interface RoundStep { key: StepKey; n: 1 | 2 | 3; label: string; state: StepState }
+
+export const ROUND_STEP_LABEL: Record<StepKey, string> = {
+  plan: 'เตรียมซื้อ',
+  purchases: 'บันทึกของซื้อ',
+  opening: 'เตรียมยอดเปิดร้าน',
+};
+
+const STEP_OF: Record<RoundStatus, StepKey | null> = {
+  awaitingPos: 'plan', reviewPlan: 'plan', recordPurchases: 'purchases',
+  reviewOpening: 'opening', readyToExport: null, exported: null,
+};
+
+/** Step to show when a round is opened. */
+export function defaultStep(r: Round): StepKey {
+  return STEP_OF[roundStatus(r)] ?? 'opening';
+}
+
+/** Stepper state. Steps 2–3 are locked only until POS is received; afterwards every step is open. */
+export function roundSteps(r: Round): RoundStep[] {
+  const st = roundStatus(r);
+  const current = STEP_OF[st];
+  const order: StepKey[] = ['plan', 'purchases', 'opening'];
+  const at = current ? order.indexOf(current) : order.length;
+  return order.map((key, i) => ({
+    key,
+    n: (i + 1) as 1 | 2 | 3,
+    label: ROUND_STEP_LABEL[key],
+    state: i < at ? 'done' : i === at ? 'current' : st === 'awaitingPos' ? 'locked' : 'todo',
+  }));
+}
+
 /** The POS file is exported the night before the restock date. */
 export function previousDay(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
