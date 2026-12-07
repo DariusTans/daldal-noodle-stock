@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { toSatang, formatBaht, type Purchase, type Round } from '@/domain';
+import { plannedVendor, toSatang, formatBaht, type Purchase, type Round } from '@/domain';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import {
@@ -50,7 +50,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
     const p = products[0];
     setForm({
       productId: p?.id ?? '',
-      vendorId: p?.defaultVendorId ?? state.vendors[0]?.id ?? '',
+      vendorId: (p && plannedVendor(state, round, p.id)?.vendorId) ?? state.vendors[0]?.id ?? '',
       qty: '',
       amount: '',
       evidenceId: null,
@@ -208,7 +208,7 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
                   value={form.productId}
                   onChange={(e) => {
                     const p = state.products.find((x) => x.id === e.target.value);
-                    set({ productId: e.target.value, vendorId: p?.defaultVendorId ?? form.vendorId });
+                    set({ productId: e.target.value, vendorId: (p && plannedVendor(state, round, p.id)?.vendorId) ?? form.vendorId });
                   }}
                 >
                   {products.map((p) => (

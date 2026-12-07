@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  DomainError, parsePosExport, planQty, previousDay, recommended, stockLevel,
-  type PosParsed, type Round, type StockLevel,
+  DomainError, parsePosExport, planQty, plannedVendor, previousDay, recommended, stockLevel,
+  type PosParsed, type Round, type StockLevel, type VendorSource,
 } from '@/domain';
 import { cn } from '@/app/lib/utils';
 import { Button } from '@/app/components/ui/button';
@@ -15,7 +15,7 @@ import { Label } from '@/app/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
 import { fmtDate, fmtQty } from '../../lib/format';
 import { useAction, useShop } from '../../state';
-import { ErrorText } from './common';
+import { ErrorText, NativeSelect } from './common';
 import { RouteSheet } from './RouteSheet';
 
 /** Colour and word for each stock level; the word keeps it readable without colour. */
@@ -26,6 +26,8 @@ const LEVEL: Record<StockLevel, { label: string; chip: string; row: string }> = 
   high: { label: 'เยอะ', chip: 'bg-plenty-wash text-plenty-text border-plenty-border', row: 'border-l-4 border-l-plenty-border' },
 };
 const LEVEL_ORDER: StockLevel[] = ['out', 'low', 'ok', 'high'];
+const SOURCE_TAG: Record<VendorSource, string> = { plan: 'แผนรอบนี้', bill: 'บิลล่าสุด', default: 'ประจำ' };
+const TAG = 'mt-0.5 inline-block rounded-full border px-1.5 text-[11px] leading-4';
 
 export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }) {
   const { state } = useShop();
@@ -36,6 +38,8 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
   const [parseError, setParseError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [qty, setQty] = useState('');
+  /** '' = automatic (last bill / regular vendor). */
+  const [vendor, setVendor] = useState('');
   const [vendorsOpen, setVendorsOpen] = useState(false);
   const date = round.date;
 
@@ -79,9 +83,22 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
   };
 
   const editRow = rows.find((r) => r.p.id === editing);
+  const vendorName = (id: string) => state.vendors.find((v) => v.id === id)?.name ?? '—';
+  /** The automatic choice for a product, i.e. what applies when this round's plan names no vendor. */
+  const autoVendor = (productId: string) => plannedVendor(state, { ...round, planVendor: {} }, productId);
+  const openEdit = (productId: string, q: number) => {
+    act.setError(null);
+    setQty(String(q));
+    setVendor(round.planVendor?.[productId] ?? '');
+    setEditing(productId);
+  };
   const savePlanQty = async () => {
     if (!editing) return;
-    if (await act.run('setPlanQty', { date, productId: editing, qty: Number(qty) })) setEditing(null);
+    if (!(await act.run('setPlanQty', { date, productId: editing, qty: Number(qty) }))) return;
+    if (vendor !== (round.planVendor?.[editing] ?? '')) {
+      if (!(await act.run('setPlanVendor', { date, productIds: [editing], vendorId: vendor || null }))) return;
+    }
+    setEditing(null);
   };
 
 
@@ -125,7 +142,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
             ))}
           </div>
           <div className="overflow-x-auto rounded-lg border">
-            <Table className="min-w-[560px]">
+            <Table className="min-w-[680px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>สินค้า</TableHead>
@@ -133,6 +150,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
                   <TableHead className="text-right">เป้าหมาย</TableHead>
                   <TableHead className="text-right">แนะนำ</TableHead>
                   <TableHead>แผนซื้อ</TableHead>
+                  <TableHead>ร้าน</TableHead>
                   <TableHead>ซื้อแล้ว</TableHead>
                 </TableRow>
               </TableHeader>
@@ -140,6 +158,7 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
                 {rows.map(({ p, left }) => {
                   const q = planQty(round, p, left);
                   const lv = LEVEL[stockLevel(p.goal, left)];
+                  const pv = plannedVendor(state, round, p.id);
                   return (
                     <TableRow key={p.id} className={lv.row}>
                       <TableCell className="whitespace-normal">{p.name}</TableCell>
@@ -157,10 +176,27 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => { act.setError(null); setQty(String(q)); setEditing(p.id); }}
+                          onClick={() => openEdit(p.id, q)}
                         >
                           ซื้อ {fmtQty(q)}
                         </Button>
+                      </TableCell>
+                      <TableCell className="whitespace-normal">
+                        {pv ? (
+                          <>
+                            <span className={pv.source === 'plan' ? 'font-semibold' : 'text-muted-foreground'}>{vendorName(pv.vendorId)}</span>
+                            <br />
+                            <span className={cn(TAG, pv.source === 'plan' ? 'border-primary-border bg-primary-tint' : 'text-muted-foreground')}>
+                              {SOURCE_TAG[pv.source]}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-muted-foreground">—</span>
+                            <br />
+                            <span className={cn(TAG, 'text-muted-foreground')}>ยังไม่ระบุ</span>
+                          </>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Checkbox
@@ -215,7 +251,19 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
             <DialogDescription>หน่วย {editRow?.p.posUnit}</DialogDescription>
           </DialogHeader>
           <Label htmlFor="plan-qty">จำนวนที่จะซื้อ</Label>
-          <Input id="plan-qty" type="number" min="0" step="any" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <Input id="plan-qty" type="number" min="0" step="any" inputMode="decimal" className="h-12 text-base md:text-base" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <Label htmlFor="plan-vendor">ร้านที่ตั้งใจไปซื้อ</Label>
+          <NativeSelect id="plan-vendor" className="h-12 text-base" value={vendor} onChange={(e) => setVendor(e.target.value)}>
+            <option value="">
+              {(() => {
+                const a = editing ? autoVendor(editing) : null;
+                return a ? `อัตโนมัติ — ${vendorName(a.vendorId)} (${SOURCE_TAG[a.source]})` : 'อัตโนมัติ — ยังไม่ระบุ';
+              })()}
+            </option>
+            {state.vendors.map((v) => (
+              <option key={v.id} value={v.id}>{v.name}</option>
+            ))}
+          </NativeSelect>
           <ErrorText text={act.error} />
           <DialogFooter>
             <Button onClick={savePlanQty} disabled={act.pending}>ใช้แผนนี้</Button>
