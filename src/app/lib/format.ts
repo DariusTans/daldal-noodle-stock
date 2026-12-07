@@ -23,7 +23,11 @@ export const fmtDate = (iso: string | null | undefined) =>
       })
     : '—';
 
-export const fmtQty = (n: number | null | undefined, unit?: string) =>
+/** Short day for chart labels: "24 พ.ย." */
+export const fmtDay = (iso: string) =>
+  new Date(iso + 'T00:00:00+07:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: TZ });
+
+export const fmtQty =(n: number | null | undefined, unit?: string) =>
   n === null || n === undefined
     ? '—'
     : n.toLocaleString('th-TH', { maximumFractionDigits: 3 }) + (unit ? ' ' + unit : '');

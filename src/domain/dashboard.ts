@@ -16,15 +16,19 @@ function addDays(date: string, n: number): string {
   return iso(d);
 }
 
-export function weeklyPurchases(s: ShopState, today: string, by: 'vendor' | 'product') {
+/** Four Monday-start weeks ending with the week of `today`; optional vendor filter. */
+export function weeklyPurchases(s: ShopState, today: string, by: 'vendor' | 'product', vendorId?: string) {
   const last = mondayOf(today);
   const starts = [-21, -14, -7, 0].map((n) => addDays(last, n));
   return starts.map((weekStart) => {
     const end = addDays(weekStart, 7);
+    const sunday = addDays(weekStart, 6);
+    const weekEnd = sunday < today ? sunday : today;
     const sums = new Map<string, number>();
     for (const r of Object.values(s.rounds)) {
       if (r.date < weekStart || r.date >= end) continue;
       for (const pu of r.purchases) {
+        if (vendorId && pu.vendorId !== vendorId) continue;
         const key = by === 'vendor' ? pu.vendorId : pu.productId;
         sums.set(key, (sums.get(key) ?? 0) + pu.amount);
       }
@@ -34,7 +38,7 @@ export function weeklyPurchases(s: ShopState, today: string, by: 'vendor' | 'pro
       label: (by === 'vendor' ? s.vendors.find((v) => v.id === key)?.name : s.products.find((p) => p.id === key)?.name) ?? key,
     }));
     parts.sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
-    return { weekStart, total: parts.reduce((n, p) => n + p.total, 0), parts };
+    return { weekStart, weekEnd, total: parts.reduce((n, p) => n + p.total, 0), parts };
   });
 }
 
@@ -49,7 +53,37 @@ export function frequentStockouts(s: ShopState, limit = 5): { productId: string;
     .slice(0, limit);
 }
 
-export function planVsBought(s: ShopState, productId: string): { date: string; plan: number; bought: number }[] {
+/**
+ * Stockouts at closing within the `days` window ending `end` (prototype "x/y วัน").
+ * `total` = days the product had a closing count, `daily` newest first.
+ */
+export function stockoutWindow(s: ShopState, end: string, days: number, limit = 5) {
+  const from = addDays(end, 1 - days);
+  const by = new Map<string, { date: string; left: number }[]>();
+  for (const r of Object.values(s.rounds)) {
+    if (r.date < from || r.date > end) continue;
+    for (const row of r.posImport?.rows ?? [])
+      by.set(row.productId, [...(by.get(row.productId) ?? []), { date: r.date, left: row.left }]);
+  }
+  const name = (id: string) => s.products.find((p) => p.id === id)?.name ?? id;
+  const rows = [...by]
+    .map(([productId, daily]) => ({
+      productId,
+      out: daily.filter((d) => d.left <= 0).length,
+      total: daily.length,
+      daily: daily.sort((a, b) => b.date.localeCompare(a.date)),
+    }))
+    .filter((r) => r.out > 0)
+    .sort((a, b) => b.out - a.out || name(a.productId).localeCompare(name(b.productId)))
+    .slice(0, limit);
+  return { from, to: end, rows };
+}
+
+export type PlanDiffStatus = 'over' | 'under' | 'on';
+
+export function planVsBought(
+  s: ShopState, productId: string,
+): { date: string; plan: number; bought: number; diff: number; status: PlanDiffStatus }[] {
   const p = s.products.find((x) => x.id === productId);
   if (!p) return [];
   return Object.values(s.rounds)
@@ -57,8 +91,25 @@ export function planVsBought(s: ShopState, productId: string): { date: string; p
     .sort((a, b) => a.date.localeCompare(b.date))
     .flatMap((r) => {
       const row = r.posImport?.rows.find((x) => x.productId === productId);
-      return row ? [{ date: r.date, plan: planQty(r, p, row.left), bought: boughtPosQty(r, p) }] : [];
+      if (!row) return [];
+      const plan = planQty(r, p, row.left);
+      const bought = boughtPosQty(r, p);
+      const diff = bought - plan;
+      return [{ date: r.date, plan, bought, diff, status: diff > 0 ? 'over' as const : diff < 0 ? 'under' as const : 'on' as const }];
     });
+}
+
+/** Donut arcs: each non-zero part gets `length` of the circumference, starting at `offset`. */
+export function donutSegments<K extends string>(parts: { key: K; value: number }[], circumference: number) {
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  if (total <= 0) return [];
+  let offset = 0;
+  return parts.filter((p) => p.value > 0).map((p) => {
+    const length = (p.value / total) * circumference;
+    const seg = { key: p.key, value: p.value, length, offset };
+    offset += length;
+    return seg;
+  });
 }
 
 export function requestsByStatus(s: ShopState): Record<RequestStatus, number> {
