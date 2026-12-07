@@ -1,4 +1,5 @@
 import { DEFAULT_FUNDS } from './funds.js';
+import { isGeo } from './geo.js';
 import type { ShopState } from './types.js';
 
 export function emptyShop(): ShopState {
@@ -6,7 +7,7 @@ export function emptyShop(): ShopState {
     schemaVersion: 7, revision: 0, location: '', products: [], vendors: [], rounds: {},
     requests: [], nextRequestNo: 1,
     funds: DEFAULT_FUNDS.map((f) => ({ ...f, balance: 0 })),
-    fundHistory: [], demo: false,
+    fundHistory: [], demo: false, home: null,
   };
 }
 
@@ -23,6 +24,7 @@ export function migrate(raw: unknown): ShopState {
     if (!Array.isArray(s.funds)) s.funds = base.funds;
     if (!Array.isArray(s.fundHistory)) s.fundHistory = base.fundHistory;
     if (!s.rounds || typeof s.rounds !== 'object') s.rounds = base.rounds;
+    if (!isGeo(s.home)) s.home = null;
     return s;
   }
   return { ...base, revision: typeof r.revision === 'number' ? r.revision : 0 };

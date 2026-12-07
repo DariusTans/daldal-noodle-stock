@@ -1,10 +1,12 @@
+import type { Geo } from './geo.js';
+export type { Geo } from './geo.js';
 export type Satang = number;
 export interface PosRow { [column: string]: string }
 export type FundId = 'working' | 'capital' | 'profit';
 export interface Product { id: string; sku: string; handle: string; name: string; category: string;
   cost: Satang; tracked: boolean; posRow: PosRow; goal: number; posUnit: string; buyUnit: string;
   ratio: number; defaultVendorId: string | null; active: boolean }
-export interface Vendor { id: string; name: string }
+export interface Vendor { id: string; name: string; geo?: Geo | null }
 export interface Purchase { id: string; productId: string; vendorId: string; qty: number; amount: Satang;
   evidenceId: string | null; evidenceName: string | null; requestId: string | null; at: string; by: string }
 export interface Override { qty: number; reason: string; at: string; by: string }
@@ -26,4 +28,6 @@ export interface Fund { id: FundId; name: string; use: string; balance: Satang }
 export interface FundChange { fundId: FundId; from: Satang; to: Satang; reason: string; at: string; by: string; requestId: string | null }
 export interface ShopState { schemaVersion: 7; revision: number; location: string;
   products: Product[]; vendors: Vendor[]; rounds: Record<string, Round>;
-  requests: PayRequest[]; nextRequestNo: number; funds: Fund[]; fundHistory: FundChange[]; demo: boolean }
+  requests: PayRequest[]; nextRequestNo: number; funds: Fund[]; fundHistory: FundChange[]; demo: boolean;
+  /** Our own shop's location (start of the shopping route). */
+  home: Geo | null }

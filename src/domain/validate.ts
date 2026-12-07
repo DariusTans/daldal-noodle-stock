@@ -1,5 +1,6 @@
 import type { ShopState } from './types.js';
 import { fail } from './util.js';
+import { isGeo } from './geo.js';
 
 const FUNDS = ['working', 'capital', 'profit'];
 const isInt = (n: unknown) => Number.isInteger(n);
@@ -8,6 +9,9 @@ export function validate(s: ShopState): void {
   if (s.schemaVersion !== 7) fail('เอกสารเวอร์ชันไม่ถูกต้อง');
   const products = new Set(s.products.map((p) => p.id));
   const vendors = new Set(s.vendors.map((v) => v.id));
+  const badGeo = (g: unknown) => g != null && !isGeo(g);
+  if (badGeo(s.home)) fail('พิกัดไม่ถูกต้อง');
+  for (const v of s.vendors) if (badGeo(v.geo)) fail('พิกัดไม่ถูกต้อง');
   for (const p of s.products) {
     if (p.cost !== undefined && !isInt(p.cost)) fail('ต้นทุนสินค้าต้องเป็นสตางค์จำนวนเต็ม');
     if (p.defaultVendorId && !vendors.has(p.defaultVendorId)) fail('ไม่พบผู้ขายประจำของสินค้า');

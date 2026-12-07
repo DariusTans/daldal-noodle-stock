@@ -1,4 +1,5 @@
 import type { ShopState } from './types.js';
+import { isGeo, roundGeo, type Geo } from './geo.js';
 import { fail, mutation, roundQty } from './util.js';
 import { uid } from './runtime.js';
 
@@ -18,9 +19,29 @@ export const saveProduct = mutation<ProductInput, string>((s, i) => {
   };
 });
 
-export const addVendor = mutation<{ name: string }, string>((s, { name }): ShopState => {
+const checkGeo = (g: Geo | null | undefined): Geo | null => {
+  if (g == null) return null;
+  if (!isGeo(g)) fail('พิกัดไม่ถูกต้อง');
+  return roundGeo(g);
+};
+const vendorName = (s: ShopState, name: string, selfId: string | null): string => {
   const n = name.trim();
   if (!n) fail('ต้องระบุชื่อผู้ขาย');
-  if (s.vendors.some((v) => v.name.trim().toLowerCase() === n.toLowerCase())) fail('มีผู้ขายชื่อนี้แล้ว');
-  return { ...s, vendors: [...s.vendors, { id: uid('v', 7), name: n }] };
+  if (s.vendors.some((v) => v.id !== selfId && v.name.trim().toLowerCase() === n.toLowerCase())) fail('มีผู้ขายชื่อนี้แล้ว');
+  return n;
+};
+
+export const addVendor = mutation<{ name: string; geo?: Geo | null }, string>((s, i): ShopState => {
+  const name = vendorName(s, i.name, null);
+  const geo = checkGeo(i.geo);
+  return { ...s, vendors: [...s.vendors, { id: uid('v', 7), name, ...(geo ? { geo } : {}) }] };
 });
+
+export const updateVendor = mutation<{ id: string; name: string; geo: Geo | null }, string>((s, i): ShopState => {
+  if (!s.vendors.some((v) => v.id === i.id)) fail('ไม่พบผู้ขาย');
+  const name = vendorName(s, i.name, i.id);
+  const geo = checkGeo(i.geo);
+  return { ...s, vendors: s.vendors.map((v) => (v.id === i.id ? { ...v, name, geo } : v)) };
+});
+
+export const setHome = mutation<{ geo: Geo | null }, string>((s, i): ShopState => ({ ...s, home: checkGeo(i.geo) }));

@@ -53,6 +53,25 @@ describe('v2 document', () => {
     (u.funds[0] as { id: string }).id = 'bogus';
     expect(() => validate(u)).toThrow(DomainError);
   });
+  it('home defaults to null and old v7 docs migrate without it', () => {
+    expect(emptyShop().home).toBeNull();
+    expect(migrate({ ...emptyShop(), home: undefined }).home).toBeNull();
+    const { home: _h, ...noHome } = emptyShop();
+    expect(migrate(noHome).home).toBeNull();
+    expect(migrate({ ...emptyShop(), home: { lat: 13.8, lng: 100.5 } }).home).toEqual({ lat: 13.8, lng: 100.5 });
+    expect(migrate({ ...emptyShop(), home: 'junk' }).home).toBeNull();
+  });
+  it('validate rejects bad coordinates', () => {
+    const h = emptyShop();
+    (h as { home: unknown }).home = { lat: 91, lng: 0 };
+    expect(() => validate(h)).toThrow('พิกัดไม่ถูกต้อง');
+    const v = emptyShop();
+    v.vendors.push({ id: 'v1', name: 'V', geo: { lat: 13, lng: 181 } });
+    expect(() => validate(v)).toThrow('พิกัดไม่ถูกต้อง');
+    const ok = emptyShop();
+    ok.vendors.push({ id: 'v1', name: 'V' }, { id: 'v2', name: 'W', geo: null }, { id: 'v3', name: 'X', geo: { lat: 13.8, lng: 100.5 } });
+    expect(() => validate(ok)).not.toThrow();
+  });
   it('money helpers', () => {
     expect(toSatang('1,234.50')).toBe(123450);
     expect(toSatang(0.1 + 0.2)).toBe(30);
