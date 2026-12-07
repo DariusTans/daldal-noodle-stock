@@ -139,6 +139,17 @@ describe('roundStops', () => {
     expect(roundStops(state(), r)[0].items[0].qty).toBe(3);
     expect(roundStops(state(), { ...r, plan: { A: 0 } })).toEqual([]);
   });
+  it('uses the planned vendor, then the last bill', () => {
+    const r: Round = {
+      ...round(['B', 'C'].map((productId) => ({ productId, left: 0 }))),
+      planVendor: { B: 'v1' },
+      purchases: [{ id: 'pu', productId: 'C', vendorId: 'v2', qty: 1, amount: 1, evidenceId: null, evidenceName: null,
+        requestId: null, at: '2026-12-07T01:00:00.000Z', by: 'u' }],
+    };
+    // the bill history is read from the document, where the round lives
+    const stops = roundStops({ ...state(), rounds: { [r.date]: r } }, r);
+    expect(stops.map((x) => [x.vendorId, x.items.map((i) => i.productId)])).toEqual([['v1', ['B']], ['v2', ['C']]]);
+  });
   it('no POS import → no stops', () => {
     expect(roundStops(state(), round(null))).toEqual([]);
   });

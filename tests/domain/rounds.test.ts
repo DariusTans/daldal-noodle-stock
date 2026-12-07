@@ -5,7 +5,10 @@ import { buildOpeningCsv, applyPosImport } from '../../src/domain/pos.js';
 import {
   ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows,
   createRound, setPlanQty, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
+  setPlanVendor, plannedVendor,
 } from '../../src/domain/rounds.js';
+import { validate } from '../../src/domain/validate.js';
+import type { Purchase } from '../../src/domain/types.js';
 
 const D = '2026-12-02';
 const prod = (id: string, goal: number, ratio: number): Product => ({ id, sku: id, handle: id, name: id, category: '', cost: 0,
@@ -143,5 +146,72 @@ describe('rounds', () => {
     for (const d of ['2026-13-45', '2026-02-30', '2026-1-2'])
       expect(() => createRound(base(), { date: d }, 'u')).toThrow('วันที่ไม่ถูกต้อง');
     expect(createRound(base(), { date: '2028-02-29' }, 'u').rounds['2028-02-29']).toBeDefined();
+  });
+});
+
+describe('planned vendor', () => {
+  const D1 = '2026-12-01';
+  const D5 = '2026-12-05';
+  const pv = (): ShopState => {
+    let s: ShopState = {
+      ...emptyShop(), location: 'L',
+      vendors: [{ id: 'v1', name: 'V1' }, { id: 'v2', name: 'V2' }, { id: 'v3', name: 'V3' }],
+      products: [{ ...prod('A', 10, 1), defaultVendorId: 'v3' }, prod('B', 10, 1)],
+    };
+    s = createRound(s, { date: D1 }, 'u');
+    return createRound(s, { date: D5 }, 'u');
+  };
+  const bill = (s: ShopState, date: string, productId: string, vendorId: string, at: string): ShopState => {
+    const pu: Purchase = { id: `pu-${date}-${at}`, productId, vendorId, qty: 1, amount: 100, evidenceId: null, evidenceName: null,
+      requestId: null, at, by: 'u' };
+    return { ...s, rounds: { ...s.rounds, [date]: { ...s.rounds[date], purchases: [...s.rounds[date].purchases, pu] } } };
+  };
+
+  it('plannedVendor falls back plan → bill → default → null', () => {
+    let s = pv();
+    expect(plannedVendor(s, s.rounds[D5], 'A')).toEqual({ vendorId: 'v3', source: 'default' });
+    expect(plannedVendor(s, s.rounds[D5], 'B')).toBeNull();
+    s = bill(s, D1, 'A', 'v2', '2026-12-01T09:00:00.000Z');
+    expect(plannedVendor(s, s.rounds[D5], 'A')).toEqual({ vendorId: 'v2', source: 'bill' });
+    s = setPlanVendor(s, { date: D5, productIds: ['A'], vendorId: 'v1' }, 'u');
+    expect(plannedVendor(s, s.rounds[D5], 'A')).toEqual({ vendorId: 'v1', source: 'plan' });
+  });
+  it('last bill = latest round date, then latest at', () => {
+    let s = bill(pv(), D5, 'A', 'v1', '2026-12-05T01:00:00.000Z');
+    s = bill(s, D1, 'A', 'v2', '2026-12-09T01:00:00.000Z');
+    expect(plannedVendor(s, s.rounds[D5], 'B')).toBeNull();
+    expect(plannedVendor(s, s.rounds[D5], 'A')).toEqual({ vendorId: 'v1', source: 'bill' });
+    let t = bill(pv(), D1, 'B', 'v1', '2026-12-01T09:00:00.000Z');
+    t = bill(t, D1, 'B', 'v2', '2026-12-01T10:00:00.000Z');
+    expect(plannedVendor(t, t.rounds[D5], 'B')).toEqual({ vendorId: 'v2', source: 'bill' });
+  });
+  it('setPlanVendor sets many and clears with null', () => {
+    let s = setPlanVendor(pv(), { date: D5, productIds: ['A', 'B'], vendorId: 'v1' }, 'u');
+    expect(s.rounds[D5].planVendor).toEqual({ A: 'v1', B: 'v1' });
+    s = setPlanVendor(s, { date: D5, productIds: ['A'], vendorId: null }, 'u');
+    expect('A' in s.rounds[D5].planVendor!).toBe(false);
+    expect(s.rounds[D5].planVendor).toEqual({ B: 'v1' });
+    expect(s.rounds[D1].planVendor).toEqual({});
+  });
+  it('setPlanVendor rejects bad input', () => {
+    expect(() => setPlanVendor(pv(), { date: D5, productIds: ['A'], vendorId: 'zz' }, 'u')).toThrow('ไม่พบผู้ขาย');
+    expect(() => setPlanVendor(pv(), { date: D5, productIds: ['ZZ'], vendorId: 'v1' }, 'u')).toThrow('ไม่พบสินค้า');
+    expect(() => setPlanVendor(pv(), { date: D5, productIds: [], vendorId: 'v1' }, 'u')).toThrow();
+    expect(() => setPlanVendor(pv(), { date: '2026-01-01', productIds: ['A'], vendorId: 'v1' }, 'u')).toThrow();
+  });
+  it('round without planVendor validates and resolves', () => {
+    const s = bill(pv(), D1, 'B', 'v2', '2026-12-01T09:00:00.000Z');
+    delete s.rounds[D5].planVendor;
+    expect(() => validate(s)).not.toThrow();
+    expect(plannedVendor(s, s.rounds[D5], 'B')).toEqual({ vendorId: 'v2', source: 'bill' });
+    expect(setPlanVendor(s, { date: D5, productIds: ['B'], vendorId: 'v1' }, 'u').rounds[D5].planVendor).toEqual({ B: 'v1' });
+  });
+  it('validate rejects dangling planVendor', () => {
+    const a = pv();
+    a.rounds[D5].planVendor = { A: 'zz' };
+    expect(() => validate(a)).toThrow();
+    const b = pv();
+    b.rounds[D5].planVendor = { ZZ: 'v1' };
+    expect(() => validate(b)).toThrow();
   });
 });

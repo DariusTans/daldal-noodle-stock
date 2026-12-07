@@ -18,6 +18,8 @@ export function validate(s: ShopState): void {
   }
   for (const [date, r] of Object.entries(s.rounds)) {
     for (const id of Object.keys(r.plan)) if (!products.has(id)) fail(`แผนซื้อรอบ ${date} อ้างสินค้าที่ไม่มี`);
+    for (const [id, v] of Object.entries(r.planVendor ?? {}))
+      if (!products.has(id) || !vendors.has(v)) fail(`แผนร้านรอบ ${date} อ้างสินค้าหรือร้านที่ไม่มี`);
     for (const row of r.posImport?.rows ?? []) if (!products.has(row.productId)) fail(`นำเข้า POS รอบ ${date} อ้างสินค้าที่ไม่มี`);
     for (const row of r.opening?.rows ?? []) if (!products.has(row.productId)) fail(`ยอดเปิดรอบ ${date} อ้างสินค้าที่ไม่มี`);
     for (const id of Object.keys(r.overrides)) if (!products.has(id)) fail(`ค่าแก้รอบ ${date} อ้างสินค้าที่ไม่มี`);

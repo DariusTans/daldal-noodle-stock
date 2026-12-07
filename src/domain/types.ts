@@ -13,7 +13,10 @@ export interface Override { qty: number; reason: string; at: string; by: string 
 export interface Round { date: string; createdAt: string; createdBy: string;
   posImport: { fileName: string; location: string; importedAt: string; by: string;
                rows: { productId: string; left: number }[] } | null;
-  plan: Record<string, number>; planSaved: { at: string; by: string } | null;
+  plan: Record<string, number>;
+  /** Vendor each product is meant to be bought from this round (productId → vendorId). Optional: older rounds lack it. */
+  planVendor?: Record<string, string>;
+  planSaved: { at: string; by: string } | null;
   checks: Record<string, boolean>; purchases: Purchase[]; overrides: Record<string, Override>;
   opening: { at: string; by: string; rows: { productId: string; qty: number }[] } | null;
   openingStale: boolean; exports: { at: string; by: string }[] }

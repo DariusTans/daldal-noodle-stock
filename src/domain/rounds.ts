@@ -86,7 +86,7 @@ const validDate = (d: string): boolean => {
 export const createRound = mutation<{ date: string }, string>((s, { date }, actor) => {
   if (!validDate(date)) fail('วันที่ไม่ถูกต้อง');
   if (s.rounds[date]) fail('มีรอบของวันที่นี้แล้ว เปิดรอบเดิมจากรายการรอบเติมสต็อกได้เลย');
-  return put(s, { date, createdAt: nowIso(), createdBy: actor, posImport: null, plan: {}, planSaved: null, checks: {},
+  return put(s, { date, createdAt: nowIso(), createdBy: actor, posImport: null, plan: {}, planVendor: {}, planSaved: null, checks: {},
     purchases: [], overrides: {}, opening: null, openingStale: false, exports: [] });
 });
 
@@ -96,6 +96,43 @@ export const setPlanQty = mutation<{ date: string; productId: string; qty: numbe
   if (!Number.isFinite(qty) || qty < 0) fail('จำนวนต้องไม่ติดลบ');
   return put(s, { ...r, plan: { ...r.plan, [productId]: roundQty(qty) } });
 });
+
+/** Plan where products are bought this round; `vendorId: null` goes back to the automatic choice. */
+export const setPlanVendor = mutation<{ date: string; productIds: string[]; vendorId: string | null }, string>(
+  (s, { date, productIds, vendorId }) => {
+    const r = getRound(s, date);
+    if (!productIds.length) fail('ไม่ได้เลือกสินค้า');
+    for (const id of productIds) if (!s.products.some((p) => p.id === id)) fail('ไม่พบสินค้า');
+    if (vendorId !== null && !s.vendors.some((v) => v.id === vendorId)) fail('ไม่พบผู้ขาย');
+    const planVendor = { ...(r.planVendor ?? {}) };
+    for (const id of productIds) {
+      if (vendorId === null) delete planVendor[id];
+      else planVendor[id] = vendorId;
+    }
+    return put(s, { ...r, planVendor });
+  },
+);
+
+export type VendorSource = 'plan' | 'bill' | 'default';
+
+/**
+ * Where a product is meant to be bought in `round`: this round's plan, else the vendor of its
+ * latest purchase (latest round date, then latest `at`; any round), else its regular vendor.
+ */
+export function plannedVendor(s: ShopState, round: Round, productId: string): { vendorId: string; source: VendorSource } | null {
+  const planned = round.planVendor?.[productId];
+  if (planned) return { vendorId: planned, source: 'plan' };
+  let last: { date: string; at: string; vendorId: string } | null = null;
+  for (const r of Object.values(s.rounds))
+    for (const pu of r.purchases) {
+      if (pu.productId !== productId || !pu.vendorId) continue;
+      if (!last || r.date > last.date || (r.date === last.date && pu.at > last.at))
+        last = { date: r.date, at: pu.at, vendorId: pu.vendorId };
+    }
+  if (last) return { vendorId: last.vendorId, source: 'bill' };
+  const def = s.products.find((p) => p.id === productId)?.defaultVendorId;
+  return def ? { vendorId: def, source: 'default' } : null;
+}
 
 export const savePlan = mutation<{ date: string }, string>((s, { date }, actor) => {
   const r = getRound(s, date);

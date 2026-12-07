@@ -1,5 +1,5 @@
 import type { Geo } from './geo.js';
-import { planQty } from './rounds.js';
+import { planQty, plannedVendor } from './rounds.js';
 import type { Round, ShopState } from './types.js';
 
 const R_KM = 6371;
@@ -139,7 +139,8 @@ export function roundStops(s: ShopState, round: Round): RoundStop[] {
     if (!p) continue;
     const qty = planQty(round, p, row.left);
     if (qty <= 0) continue;
-    const v = p.defaultVendorId ? vendors.get(p.defaultVendorId) : undefined;
+    const vid = plannedVendor(s, round, p.id)?.vendorId;
+    const v = vid ? vendors.get(vid) : undefined;
     const key = v?.id ?? '';
     let g = groups.get(key);
     if (!g) {
