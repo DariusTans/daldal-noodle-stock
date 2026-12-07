@@ -113,6 +113,21 @@ for (const kind of ['pglite', 'memory'] as const)
       expect((await act(owner.token, 'noSuch', {})).status).toBe(400);
     });
 
+    it('vendor and shop coordinates via actions', async () => {
+      const add = await act(staff.token, 'addVendor', { name: 'บิ๊กซี', geo: { lat: 13.8, lng: 100.56 } });
+      expect(add.status).toBe(200);
+      const v = add.body.state.vendors.at(-1);
+      expect(v).toMatchObject({ name: 'บิ๊กซี', geo: { lat: 13.8, lng: 100.56 } });
+      const up = await act(owner.token, 'updateVendor', { id: v.id, name: 'บิ๊กซี ลาดพร้าว', geo: null });
+      expect(up.status).toBe(200);
+      expect(up.body.state.vendors.find((x: { id: string }) => x.id === v.id)).toMatchObject({ name: 'บิ๊กซี ลาดพร้าว', geo: null });
+      const home = await act(owner.token, 'setHome', { geo: { lat: 13.75, lng: 100.5 } });
+      expect(home.status).toBe(200);
+      expect(home.body.state.home).toEqual({ lat: 13.75, lng: 100.5 });
+      expect((await act(owner.token, 'setHome', { geo: { lat: 91, lng: 0 } })).status).toBe(400);
+      expect((await act(owner.token, 'updateVendor', { id: v.id, name: 'x', geo: null, by: 'x' })).status).toBe(400);
+    });
+
     it('full journey: round, POS import, plan, purchase with evidence, opening, export', async () => {
       expect((await act(owner.token, 'createRound', { date: DATE })).status).toBe(200);
       const imp = await act(owner.token, 'importPos', {

@@ -37,6 +37,8 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const satang = z.number().int();
 const fundId = z.enum(['working', 'capital', 'profit']);
 const obj = z.strictObject;
+/** WGS84 point; the domain re-checks and rounds to 6 decimals. */
+const geo = obj({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 const requestFields = {
   title: str(200),
   payee: str(200),
@@ -148,7 +150,13 @@ export const actions = {
     }),
     (s, p, c) => D.saveProduct(s, p, c.actor.displayName),
   ),
-  addVendor: def(obj({ name: str(200) }), (s, p, c) => D.addVendor(s, p, c.actor.displayName)),
+  addVendor: def(obj({ name: str(200), geo: geo.nullable().optional() }), (s, p, c) =>
+    D.addVendor(s, p, c.actor.displayName),
+  ),
+  updateVendor: def(obj({ id, name: str(200), geo: geo.nullable() }), (s, p, c) =>
+    D.updateVendor(s, p, c.actor.displayName),
+  ),
+  setHome: def(obj({ geo: geo.nullable() }), (s, p, c) => D.setHome(s, p, c.actor.displayName)),
 } satisfies Record<string, ActionDef<z.ZodType>>;
 
 export type ActionType = keyof typeof actions;
