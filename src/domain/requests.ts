@@ -90,5 +90,56 @@ export const payRequest = mutation<{ id: string; date: string; fundId: FundId; e
     return put(next, withEvent({ ...q, status: 'paid', paid }, actor, `บันทึกการจ่าย ${formatBaht(q.amount)} บาท`));
   });
 
+/** Waiting for payment and due today or earlier ("ถึงกำหนด"). */
+export const isOverdue = (q: PayRequest, today: string): boolean => q.status === 'due' && q.due <= today;
+
 export const requestsDue = (s: ShopState, today: string): PayRequest[] =>
-  s.requests.filter((q) => q.status === 'due' && q.due <= today);
+  s.requests.filter((q) => isOverdue(q, today));
+
+/** Status dropdown on the money page (D-6): every status plus "ถึงกำหนดจ่าย". */
+export type RequestFilter = RequestStatus | 'overdue';
+export const REQUEST_FILTERS: { value: RequestFilter | null; label: string }[] = [
+  { value: null, label: 'ทุกสถานะ' },
+  { value: 'review', label: REQUEST_STATUS_LABEL.review },
+  { value: 'due', label: REQUEST_STATUS_LABEL.due },
+  { value: 'overdue', label: 'ถึงกำหนดจ่าย' },
+  { value: 'paid', label: REQUEST_STATUS_LABEL.paid },
+  { value: 'returned', label: REQUEST_STATUS_LABEL.returned },
+];
+
+/** URL → filter. Old links `status=due&overdue=1` still mean "ถึงกำหนดจ่าย". */
+export function parseRequestFilter(status: string | null, overdue: string | null): RequestFilter | null {
+  if (status === 'due' && overdue === '1') return 'overdue';
+  return REQUEST_FILTERS.some((f) => f.value === status) ? (status as RequestFilter) : null;
+}
+
+export const filterRequests = (list: PayRequest[], f: RequestFilter | null, today: string): PayRequest[] =>
+  list
+    .filter((q) => (f === 'overdue' ? isOverdue(q, today) : !f || q.status === f))
+    .sort((a, b) => a.due.localeCompare(b.due) || b.code.localeCompare(a.code));
+
+/** Rows the prototype highlights: waiting for approval or due for payment. */
+export const needsAttention = (q: PayRequest, today: string): boolean => q.status === 'review' || isOverdue(q, today);
+
+/** Who acts next ("ผู้ทำต่อ"). */
+export const NEXT_ACTOR: Record<RequestStatus, string> = {
+  review: 'ผู้อนุมัติ', due: 'ผู้จ่ายเงิน', returned: 'ผู้ขอจ่าย', paid: 'เสร็จสิ้น',
+};
+
+export interface RequestDraft {
+  title: string; payee: string; amount: number;
+  ref: { round: string; purchaseId: string }; evidenceName: string | null;
+}
+
+/** Prefill for "สร้างคำขอจ่าย" from a bill in a round. */
+export function requestDraftFromPurchase(s: ShopState, round: string, purchaseId: string): RequestDraft | null {
+  const pu = s.rounds[round]?.purchases.find((p) => p.id === purchaseId);
+  if (!pu) return null;
+  return {
+    title: `ค่าวัตถุดิบ · ${s.products.find((p) => p.id === pu.productId)?.name ?? pu.productId}`,
+    payee: s.vendors.find((v) => v.id === pu.vendorId)?.name ?? '',
+    amount: pu.amount,
+    ref: { round, purchaseId },
+    evidenceName: pu.evidenceName,
+  };
+}

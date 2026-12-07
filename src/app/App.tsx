@@ -5,7 +5,6 @@ import { ShopLayout } from './pages/Layout';
 import { Overview } from './pages/overview/Overview';
 import { Settings } from './pages/settings/Settings';
 import { Funds } from './pages/money/Funds';
-import { RequestDetail } from './pages/money/RequestDetail';
 import { Requests } from './pages/money/Requests';
 import { Round } from './pages/stock/Round';
 import { RoundList } from './pages/stock/RoundList';
@@ -27,7 +26,7 @@ const router = createBrowserRouter([
       { path: 'stock', element: <RoundList /> },
       { path: 'stock/:date', element: <Round /> },
       { path: 'money', element: <Requests /> },
-      { path: 'money/requests/:id', element: <RequestDetail /> },
+      { path: 'money/requests/:id', element: <Requests /> },
       { path: 'money/funds', element: <Funds /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <Navigate to=".." replace /> },

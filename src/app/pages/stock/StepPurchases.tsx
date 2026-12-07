@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { ArrowLeft, ArrowRight, ChevronRight, PlusIcon } from 'lucide-react';
-import { formatBaht, plannedVendor, purchasesTotal, toSatang, type Purchase, type Round } from '@/domain';
+import { formatBaht, plannedVendor, purchasesTotal, requestDraftFromPurchase, toSatang, type Purchase, type RequestDraft, type Round } from '@/domain';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/app/components/ui/card';
 import {
@@ -14,6 +13,8 @@ import { fmtQty, moneyInput } from '../../lib/format';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, EvidenceLink, NativeSelect } from './common';
 import { ScanBill } from './ScanBill';
+import { RequestFormDialog } from '../money/dialogs';
+import { RequestDrawer } from '../money/RequestDetail';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -34,13 +35,15 @@ export function StepPurchases({ round, onNext, onBack, readOnly }: {
 }) {
   const { shopId, state } = useShop();
   const { api } = useBackend();
-  const nav = useNavigate();
   const act = useAction();
   const [form, setForm] = useState<Form | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  /** A-35: payment request create / detail open over the round instead of leaving it. */
+  const [draft, setDraft] = useState<RequestDraft | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
   const date = round.date;
   const product = (id: string) => state.products.find((p) => p.id === id);
   const name = (id: string) => product(id)?.name ?? id;
@@ -294,12 +297,12 @@ export function StepPurchases({ round, onNext, onBack, readOnly }: {
             {form?.id && (
               <>
                 {form.requestId ? (
-                  <Button variant="outline" onClick={() => nav(`/s/${shopId}/money/requests/${form.requestId}`)}>
+                  <Button variant="outline" onClick={() => { setRequestId(form.requestId); setForm(null); }}>
                     เปิดคำขอจ่าย
                   </Button>
                 ) : (
                   !readOnly && (
-                    <Button variant="outline" onClick={() => nav(`/s/${shopId}/money?fromPurchase=${date}:${form.id}`)}>
+                    <Button variant="outline" onClick={() => { setDraft(requestDraftFromPurchase(state, date, form.id!)); setForm(null); }}>
                       สร้างคำขอจ่าย
                     </Button>
                   )
@@ -325,6 +328,8 @@ export function StepPurchases({ round, onNext, onBack, readOnly }: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <RequestFormDialog kind="dialog" open={!!draft} onClose={() => setDraft(null)} draft={draft} />
+      <RequestDrawer id={requestId} onClose={() => setRequestId(null)} />
     </div>
   );
 }

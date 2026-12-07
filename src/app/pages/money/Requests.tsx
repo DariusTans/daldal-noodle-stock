@@ -1,115 +1,127 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
-import { PlusIcon } from 'lucide-react';
-import { REQUEST_STATUS_LABEL, formatBaht, type RequestStatus } from '@/domain';
-import { Badge } from '@/app/components/ui/badge';
+import { useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { ChevronRight, PlusIcon } from 'lucide-react';
+import {
+  REQUEST_FILTERS, REQUEST_STATUS_LABEL, filterRequests, formatBaht, isOverdue, needsAttention, parseRequestFilter,
+  type PayRequest,
+} from '@/domain';
 import { Button } from '@/app/components/ui/button';
+import { Card, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
+import { StatusChip } from '../../components/StatusChip';
+import { REQUEST_TONE } from '../../lib/status';
 import { fmtDate, todayBangkok } from '../../lib/format';
+import { cn } from '../../lib/utils';
 import { useShop } from '../../state';
-import { RequestFormDialog, type PurchaseRefInit } from './dialogs';
-import { MoneyTabs } from './MoneyTabs';
+import { NativeSelect } from '../stock/common';
+import { RequestFormDialog } from './dialogs';
+import { MoneyHeader } from './MoneyTabs';
+import { RequestDrawer } from './RequestDetail';
 
-const STATUSES: RequestStatus[] = ['review', 'returned', 'due', 'paid'];
+const Due = ({ q, today }: { q: PayRequest; today: string }) => (
+  <>
+    {fmtDate(q.due)}
+    {isOverdue(q, today) && <span className="block text-xs font-medium text-attention-text">ถึงกำหนด</span>}
+  </>
+);
+const Chip = ({ q }: { q: PayRequest }) => <StatusChip tone={REQUEST_TONE[q.status]}>{REQUEST_STATUS_LABEL[q.status]}</StatusChip>;
+const Amount = ({ v }: { v: number }) => (
+  <span className="font-semibold tabular-nums">{formatBaht(v)} <span className="text-sm font-normal">บาท</span></span>
+);
 
 export function Requests() {
   const { shopId, state } = useShop();
+  const { id } = useParams();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
-  const status = sp.get('status') as RequestStatus | null;
-  const overdue = sp.get('overdue') === '1' && status === 'due';
-  const fromPurchase = sp.get('fromPurchase');
+  const filter = parseRequestFilter(sp.get('status'), sp.get('overdue'));
   const [creating, setCreating] = useState(false);
+  const today = todayBangkok();
+  const qs = sp.toString() ? `?${sp}` : '';
+  const open = (rid: string) => nav(`/s/${shopId}/money/requests/${rid}${qs}`);
+  const closeDetail = () => nav(`/s/${shopId}/money${qs}`, { replace: true });
 
-  const init = useMemo<PurchaseRefInit | null>(() => {
-    if (!fromPurchase) return null;
-    const [round, purchaseId] = fromPurchase.split(':');
-    const pu = state.rounds[round ?? '']?.purchases.find((p) => p.id === purchaseId);
-    if (!pu || !round || !purchaseId) return null;
-    return {
-      title: `ค่าวัตถุดิบ · ${state.products.find((p) => p.id === pu.productId)?.name ?? pu.productId}`,
-      payee: state.vendors.find((v) => v.id === pu.vendorId)?.name ?? '',
-      amount: pu.amount,
-      ref: { round, purchaseId },
-    };
-  }, [fromPurchase, state]);
-  useEffect(() => {
-    if (init) setCreating(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromPurchase]);
-  const closeCreate = () => {
-    setCreating(false);
-    if (fromPurchase) {
-      const n = new URLSearchParams(sp);
-      n.delete('fromPurchase');
-      setSp(n, { replace: true });
-    }
-  };
-  const setStatus = (s: RequestStatus | null) => {
+  const setFilter = (v: string) => {
     const n = new URLSearchParams(sp);
-    if (s) n.set('status', s);
+    if (v) n.set('status', v);
     else n.delete('status');
     n.delete('overdue');
     setSp(n, { replace: true });
   };
 
-  const rows = [...state.requests]
-    .filter((q) => !status || q.status === status)
-    .filter((q) => !overdue || q.due <= todayBangkok())
-    .sort((a, b) => a.due.localeCompare(b.due) || b.code.localeCompare(a.code));
+  const rows = filterRequests(state.requests, filter, today);
+  const empty = state.requests.length === 0 ? 'ยังไม่มีคำขอจ่าย' : 'ไม่มีคำขอจ่ายในสถานะนี้';
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">เงินร้าน</h1>
-        <Button onClick={() => setCreating(true)}><PlusIcon /> สร้างคำขอจ่าย</Button>
-      </div>
-      <MoneyTabs current="requests" />
-      {overdue && <p className="text-sm text-muted-foreground">แสดงเฉพาะรายการที่ถึงกำหนดจ่ายแล้ว</p>}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="กรองสถานะ">
-        <Button size="sm" variant={!status ? 'default' : 'outline'} aria-pressed={!status} onClick={() => setStatus(null)}>ทั้งหมด</Button>
-        {STATUSES.map((s) => (
-          <Button key={s} size="sm" variant={status === s ? 'default' : 'outline'} aria-pressed={status === s} onClick={() => setStatus(s)}>
-            {REQUEST_STATUS_LABEL[s]}
-          </Button>
-        ))}
-      </div>
-      {rows.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground">ยังไม่มีคำขอจ่าย</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table className="min-w-[520px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>รหัส</TableHead>
-                <TableHead>รายการ</TableHead>
-                <TableHead className="text-right">ยอด (บาท)</TableHead>
-                <TableHead>กำหนดจ่าย</TableHead>
-                <TableHead>สถานะ</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+    <section className="space-y-6">
+      <MoneyHeader current="requests" actions={<Button onClick={() => setCreating(true)}><PlusIcon /> สร้างคำขอจ่าย</Button>} />
+      <Card className="gap-0 pb-0">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-4">
+          <CardTitle className="card-title-lg">รายการขอจ่าย</CardTitle>
+          <label className="sr-only" htmlFor="rq-filter">กรองสถานะ</label>
+          <NativeSelect id="rq-filter" className="h-11 w-auto min-w-36 rounded-xl" value={filter ?? ''} onChange={(e) => setFilter(e.target.value)}>
+            {REQUEST_FILTERS.map((f) => <option key={f.label} value={f.value ?? ''}>{f.label}</option>)}
+          </NativeSelect>
+        </CardHeader>
+
+        {rows.length === 0 ? (
+          <p className="border-t py-10 text-center text-muted-foreground">{empty}</p>
+        ) : (
+          <>
+            <div className="hidden sm:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-5">รายการ</TableHead>
+                    <TableHead className="text-right">จำนวนเงิน</TableHead>
+                    <TableHead className="pl-8">กำหนดจ่าย</TableHead>
+                    <TableHead>สถานะ</TableHead>
+                    <TableHead className="pr-5 text-right">เปิด</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((q) => (
+                    <TableRow key={q.id} className={cn(needsAttention(q, today) && 'bg-primary-tint/50')}>
+                      <TableCell className="pl-5 whitespace-normal">
+                        <div className="font-medium">{q.title}</div>
+                        <div className="text-xs text-muted-foreground">{q.code} · {q.payee}</div>
+                      </TableCell>
+                      <TableCell className="text-right"><Amount v={q.amount} /></TableCell>
+                      <TableCell className="pl-8"><Due q={q} today={today} /></TableCell>
+                      <TableCell><Chip q={q} /></TableCell>
+                      <TableCell className="pr-5 text-right">
+                        <Button size="sm" variant="ghost" onClick={() => open(q.id)}>เปิดรายการ <ChevronRight /></Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <ul className="divide-y border-t sm:hidden">
               {rows.map((q) => (
-                <TableRow key={q.id}>
-                  <TableCell>{q.code}</TableCell>
-                  <TableCell className="whitespace-normal">
-                    {q.title}
-                    <div className="text-xs text-muted-foreground">{q.payee}</div>
-                  </TableCell>
-                  <TableCell className="text-right">{formatBaht(q.amount)}</TableCell>
-                  <TableCell>{fmtDate(q.due)}</TableCell>
-                  <TableCell><Badge variant="outline">{REQUEST_STATUS_LABEL[q.status]}</Badge></TableCell>
-                  <TableCell className="text-right">
-                    <Button size="sm" variant="outline" onClick={() => nav(`/s/${shopId}/money/requests/${q.id}`)}>เปิดรายการ</Button>
-                  </TableCell>
-                </TableRow>
+                <li key={q.id} className={cn(needsAttention(q, today) && 'bg-primary-tint/50')}>
+                  <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => open(q.id)}>
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="block font-medium">{q.title}</span>
+                      <span className="block text-xs text-muted-foreground">{q.code} · {q.payee}</span>
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <Amount v={q.amount} />
+                        <span className="text-muted-foreground">ครบกำหนด {fmtDate(q.due)}</span>
+                        {isOverdue(q, today) && <span className="text-xs font-medium text-attention-text">ถึงกำหนด</span>}
+                      </span>
+                      <Chip q={q} />
+                    </span>
+                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="sr-only">เปิดรายการ</span>
+                  </button>
+                </li>
               ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-      <RequestFormDialog open={creating} onClose={closeCreate} init={init} />
+            </ul>
+          </>
+        )}
+      </Card>
+      <RequestFormDialog open={creating} onClose={() => setCreating(false)} />
+      <RequestDrawer id={id ?? null} onClose={closeDetail} />
     </section>
   );
 }

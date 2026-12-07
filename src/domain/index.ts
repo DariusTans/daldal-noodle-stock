@@ -15,7 +15,9 @@ export {
 export { changeFund, adjustFund } from './funds.js';
 export {
   REQUEST_STATUS_LABEL, createRequest, updateRequest, submitRequest, approveRequest, returnRequest, payRequest, requestsDue,
+  isOverdue, REQUEST_FILTERS, parseRequestFilter, filterRequests, needsAttention, NEXT_ACTOR, requestDraftFromPurchase,
 } from './requests.js';
+export type { RequestFilter, RequestDraft } from './requests.js';
 export { saveProduct, addVendor, updateVendor, setHome } from './catalog.js';
 export { isGeo, roundGeo } from './geo.js';
 export { haversineKm, planRoute, planTrip, roundStops, NO_VENDOR_NAME } from './route.js';

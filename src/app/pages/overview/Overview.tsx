@@ -74,7 +74,7 @@ export function Overview() {
             icon={CalendarClock}
             title="ถึงกำหนดจ่าย"
             sub={`${formatBaht(dueSum)} บาท · ${dueList.length} รายการ`}
-            action={<Button size="sm" variant="ghost" asChild><Link to={`${base}/money?status=due&overdue=1`}>ดูรายการจ่าย <ChevronRight /></Link></Button>}
+            action={<Button size="sm" variant="ghost" asChild><Link to={`${base}/money?status=overdue`}>ดูรายการจ่าย <ChevronRight /></Link></Button>}
           />
         </Card>
 
