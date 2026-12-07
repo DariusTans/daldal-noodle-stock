@@ -35,6 +35,9 @@
   --color-attention-text: var(--ci-attention-text);
   --color-attention-wash: var(--ci-attention-wash);
   --color-attention-border: var(--ci-attention-border);
+  --color-plenty-text: var(--ci-plenty-text);
+  --color-plenty-wash: var(--ci-plenty-wash);
+  --color-plenty-border: var(--ci-plenty-border);
   --color-pending: var(--pending);
   --color-pending-surface: var(--pending-surface);
   --color-pending-border: var(--pending-border);
@@ -66,6 +69,9 @@
   --ci-attention-text: #83382b;
   --ci-attention-wash: #f7e3dd;
   --ci-attention-border: #dfa79a;
+  --ci-plenty-text: #3f5a17;
+  --ci-plenty-wash: #eef4d8;
+  --ci-plenty-border: #c7dc79;
   --primary-text: #6f510c;
   --primary-foreground: #242727;
   --secondary: #f1eddc;

@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { fmtQty, moneyInput } from '../../lib/format';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, EvidenceLink, NativeSelect } from './common';
+import { ScanBill } from './ScanBill';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -128,9 +129,36 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
           <CardTitle>ของที่ซื้อจริง</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Button onClick={openNew}>กรอกของที่ซื้อ</Button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
+            <ScanBill round={round} />
+            <Button variant="outline" className="h-12 w-full text-base sm:h-10 sm:w-auto sm:text-sm" onClick={openNew}>
+              กรอกของที่ซื้อ
+            </Button>
+          </div>
           {round.purchases.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border">
+            <ul className="space-y-2 sm:hidden">
+              {round.purchases.map((pu) => (
+                <li key={pu.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-lg border bg-card p-3 text-left active:bg-muted"
+                    onClick={() => openEdit(pu)}
+                    aria-label={`เปิดบิล ${name(pu.productId)}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{name(pu.productId)}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {vendor(pu.vendorId)} · {fmtQty(pu.qty)}{pu.evidenceId ? ' · มีรูปบิล' : ''}
+                      </span>
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatBaht(pu.amount)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {round.purchases.length > 0 && (
+            <div className="hidden overflow-x-auto rounded-lg border sm:block">
               <Table className="min-w-[480px]">
                 <TableHeader>
                   <TableRow>
@@ -161,7 +189,9 @@ export function StepPurchases({ round, onNext }: { round: Round; onNext: () => v
           )}
         </CardContent>
       </Card>
-      <Button onClick={onNext} disabled={round.purchases.length === 0}>ตรวจยอดเปิดร้าน</Button>
+      <Button className="h-12 w-full text-base sm:h-10 sm:w-auto sm:text-sm" onClick={onNext} disabled={round.purchases.length === 0}>
+        ตรวจยอดเปิดร้าน
+      </Button>
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">

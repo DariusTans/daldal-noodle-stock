@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { DomainError, parsePosExport, planQty, previousDay, recommended, type PosParsed, type Round } from '@/domain';
+import {
+  DomainError, parsePosExport, planQty, previousDay, recommended, stockLevel,
+  type PosParsed, type Round, type StockLevel,
+} from '@/domain';
+import { cn } from '@/app/lib/utils';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Checkbox } from '@/app/components/ui/checkbox';
@@ -15,6 +19,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { fmtDate, fmtQty } from '../../lib/format';
 import { useAction, useShop } from '../../state';
 import { ErrorText } from './common';
+
+/** Colour and word for each stock level; the word keeps it readable without colour. */
+const LEVEL: Record<StockLevel, { label: string; chip: string; row: string }> = {
+  out: { label: 'หมด', chip: 'bg-destructive text-white border-destructive', row: 'border-l-4 border-l-destructive bg-attention-wash/60' },
+  low: { label: 'น้อย', chip: 'bg-attention-wash text-attention-text border-attention-border', row: 'border-l-4 border-l-attention-border' },
+  ok: { label: 'พอใช้', chip: 'bg-muted text-muted-foreground border-border', row: 'border-l-4 border-l-transparent' },
+  high: { label: 'เยอะ', chip: 'bg-plenty-wash text-plenty-text border-plenty-border', row: 'border-l-4 border-l-plenty-border' },
+};
+const LEVEL_ORDER: StockLevel[] = ['out', 'low', 'ok', 'high'];
 
 export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }) {
   const { state } = useShop();
@@ -40,6 +53,12 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
     },
     [round, state.products],
   );
+
+  const levelCount = useMemo(() => {
+    const n: Record<StockLevel, number> = { out: 0, low: 0, ok: 0, high: 0 };
+    for (const { p, left } of rows) n[stockLevel(p.goal, left)]++;
+    return n;
+  }, [rows]);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -108,6 +127,17 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
 
       {round.posImport && (
         <>
+          <div className="flex flex-wrap gap-2" aria-label="สรุปของคงเหลือ">
+            {LEVEL_ORDER.map((l) => (
+              <span
+                key={l}
+                className={cn('inline-flex items-baseline gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium', LEVEL[l].chip)}
+              >
+                {LEVEL[l].label}
+                <span className="text-lg font-semibold tabular-nums">{levelCount[l]}</span>
+              </span>
+            ))}
+          </div>
           <div className="overflow-x-auto rounded-lg border">
             <Table className="min-w-[560px]">
               <TableHeader>
@@ -123,10 +153,18 @@ export function StepPlan({ round, onNext }: { round: Round; onNext: () => void }
               <TableBody>
                 {rows.map(({ p, left }) => {
                   const q = planQty(round, p, left);
+                  const lv = LEVEL[stockLevel(p.goal, left)];
                   return (
-                    <TableRow key={p.id}>
+                    <TableRow key={p.id} className={lv.row}>
                       <TableCell className="whitespace-normal">{p.name}</TableCell>
-                      <TableCell className="text-right">{fmtQty(left)}</TableCell>
+                      <TableCell className="text-right">
+                        <span
+                          className={cn('inline-flex min-w-[4.5rem] items-center justify-end gap-1.5 rounded-md border px-2 py-0.5 tabular-nums', lv.chip)}
+                        >
+                          <span className="text-xs font-normal">{lv.label}</span>
+                          <span className="font-semibold">{fmtQty(left)}</span>
+                        </span>
+                      </TableCell>
                       <TableCell className="text-right">{fmtQty(p.goal)}</TableCell>
                       <TableCell className="text-right">{fmtQty(recommended(p, left))}</TableCell>
                       <TableCell>

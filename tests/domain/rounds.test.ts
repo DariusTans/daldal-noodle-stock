@@ -3,7 +3,7 @@ import { emptyShop } from '../../src/domain/empty.js';
 import type { Product, ShopState } from '../../src/domain/types.js';
 import { buildOpeningCsv, applyPosImport } from '../../src/domain/pos.js';
 import {
-  ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, boughtPosQty, computedOpening, openingRows,
+  ROUND_STATUS_LABEL, roundStatus, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows,
   createRound, setPlanQty, savePlan, toggleCheck, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
 } from '../../src/domain/rounds.js';
 
@@ -34,6 +34,12 @@ describe('rounds', () => {
     const [a, b, c] = s.products;
     expect([recommended(a, 12), recommended(b, -2), recommended(c, 8)]).toEqual([10, 10, 0]);
     expect(planQty(s.rounds[D], a, 12)).toBe(10);
+  });
+  it('stockLevel: relative to goal when set, fixed thresholds otherwise', () => {
+    // with a goal of 10: <5 low, 5..9 ok, >=10 high
+    expect([-1, 0, 4, 5, 9, 10, 30].map((l) => stockLevel(10, l))).toEqual(['out', 'out', 'low', 'ok', 'ok', 'high', 'high']);
+    // no goal: 1..5 low, 6..19 ok, >=20 high
+    expect([-1, 0, 1, 5, 6, 19, 20].map((l) => stockLevel(0, l))).toEqual(['out', 'out', 'low', 'low', 'ok', 'ok', 'high']);
   });
   it('createRound initialises and rejects duplicates', () => {
     const s = base();

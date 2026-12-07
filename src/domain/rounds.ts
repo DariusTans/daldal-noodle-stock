@@ -32,6 +32,20 @@ export function previousDay(date: string): string {
 export const recommended = (p: Product, left: number): number => Math.max(0, roundQty(p.goal - Math.max(0, left)));
 export const planQty = (r: Round, p: Product, left: number): number => r.plan[p.id] ?? recommended(p, left);
 
+export type StockLevel = 'out' | 'low' | 'ok' | 'high';
+/** Fallback thresholds (in POS units) for products that have no goal yet. */
+export const STOCK_LOW_MAX = 5;
+export const STOCK_HIGH_MIN = 20;
+/**
+ * How much is left, at a glance. With a goal: below half the goal is low, at or above
+ * the goal is high. Without one: fixed thresholds.
+ */
+export const stockLevel = (goal: number, left: number): StockLevel => {
+  if (left <= 0) return 'out';
+  if (goal > 0) return left < goal / 2 ? 'low' : left >= goal ? 'high' : 'ok';
+  return left <= STOCK_LOW_MAX ? 'low' : left >= STOCK_HIGH_MIN ? 'high' : 'ok';
+};
+
 export const boughtPosQty = (r: Round, p: Product): number =>
   roundQty(r.purchases.filter((x) => x.productId === p.id).reduce((n, x) => n + x.qty * p.ratio, 0));
 
