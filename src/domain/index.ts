@@ -18,7 +18,7 @@ export {
 } from './requests.js';
 export { saveProduct, addVendor, updateVendor, setHome } from './catalog.js';
 export { isGeo, roundGeo } from './geo.js';
-export { haversineKm, planRoute, roundStops, NO_VENDOR_NAME } from './route.js';
-export type { RouteStop, PlannedRoute, RoundStop } from './route.js';
+export { haversineKm, planRoute, planTrip, roundStops, NO_VENDOR_NAME } from './route.js';
+export type { RouteStop, PlannedRoute, RoundStop, Trip } from './route.js';
 export { weeklyPurchases, frequentStockouts, planVsBought, requestsByStatus } from './dashboard.js';
 export { demoShop } from './demo.js';

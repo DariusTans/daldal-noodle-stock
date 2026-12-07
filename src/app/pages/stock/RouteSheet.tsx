@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import L from 'leaflet';
 import { NavigationIcon, TriangleAlertIcon } from 'lucide-react';
-import { planRoute, roundStops, type Geo, type Round, type RoundStop } from '@/domain';
+import { planTrip, roundStops, type Geo, type Round, type RoundStop, type Trip as DomainTrip } from '@/domain';
 import { Button } from '@/app/components/ui/button';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import {
@@ -31,40 +31,14 @@ const readReturn = () => {
 const fmtKm = (km: number) => `${km.toFixed(1)} กม.`;
 
 type Located = RoundStop & { vendorId: string; geo: Geo };
-interface Trip {
-  /** Where the trip starts: our shop, or (no home set) the first stop. */
-  start: Geo;
-  fromHome: boolean;
-  returning: boolean;
-  order: Located[];
-  /** legsKm[i] arrives at order[i]; one extra leg back home when returning. */
-  legsKm: number[];
-  totalKm: number;
-}
+/** A domain `Trip` with its stop ids resolved back to the round's stops. */
+type Trip = Omit<DomainTrip, 'order'> & { order: Located[] };
 
-function planTrip(home: Geo | null, located: Located[], returnToStart: boolean): Trip | null {
-  if (!located.length) return null;
+function resolveTrip(home: Geo | null, located: Located[], returnToStart: boolean): Trip | null {
+  const t = planTrip(home, located.map((s) => ({ id: s.vendorId, geo: s.geo })), { returnToStart });
+  if (!t) return null;
   const byId = new Map(located.map((s) => [s.vendorId, s]));
-  const pts = located.map((s) => ({ id: s.vendorId, geo: s.geo }));
-  if (home) {
-    const r = planRoute(home, pts, { returnToStart });
-    return { start: home, fromHome: true, returning: returnToStart, order: r.order.map((id) => byId.get(id)!), legsKm: r.legsKm, totalKm: r.totalKm };
-  }
-  // No home: begin at the stop nearest the centre of all stops, then route the rest from there.
-  const c = {
-    lat: located.reduce((n, s) => n + s.geo.lat, 0) / located.length,
-    lng: located.reduce((n, s) => n + s.geo.lng, 0) / located.length,
-  };
-  const first = byId.get(planRoute(c, pts, { returnToStart: false }).order[0])!;
-  const rest = planRoute(first.geo, pts.filter((p) => p.id !== first.vendorId), { returnToStart: false });
-  return {
-    start: first.geo,
-    fromHome: false,
-    returning: false,
-    order: [first, ...rest.order.map((id) => byId.get(id)!)],
-    legsKm: [0, ...rest.legsKm],
-    totalKm: rest.totalKm,
-  };
+  return { ...t, order: t.order.map((id) => byId.get(id)!) };
 }
 
 function RouteMap({ trip }: { trip: Trip }) {
@@ -130,7 +104,7 @@ export function RouteSheet({ round, open, onOpenChange }: { round: Round; open: 
   const located = useMemo(() => stops.filter((s): s is Located => !!s.vendorId && !!s.geo), [stops]);
   const missing = stops.filter((s) => s.vendorId && !s.geo);
   const unassigned = stops.find((s) => !s.vendorId);
-  const trip = useMemo(() => planTrip(state.home, located, returnHome), [state.home, located, returnHome]);
+  const trip = useMemo(() => resolveTrip(state.home, located, returnHome), [state.home, located, returnHome]);
   const nav = useMemo(() => {
     if (!trip || (!trip.fromHome && trip.order.length < 2)) return null;
     const pts = (trip.fromHome ? trip.order : trip.order.slice(1)).map((s) => s.geo);

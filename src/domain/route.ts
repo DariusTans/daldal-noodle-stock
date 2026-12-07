@@ -150,3 +150,42 @@ export function roundStops(s: ShopState, round: Round): RoundStop[] {
   }
   return [...groups.values()];
 }
+
+export interface Trip extends PlannedRoute {
+  /** Where the trip starts: our shop, or (no home set) the first stop. */
+  start: Geo;
+  fromHome: boolean;
+  returning: boolean;
+}
+
+/**
+ * The shopping trip for located stops. With `home`: `planRoute` from home. Without it: start at
+ * the stop nearest the centroid of all stops (ties → smaller id), route the rest one way from
+ * there; that first stop's leg is 0. No stops → null.
+ */
+export function planTrip(home: Geo | null, stops: RouteStop[], opts: { returnToStart: boolean }): Trip | null {
+  if (!stops.length) return null;
+  if (home) return { start: home, fromHome: true, returning: opts.returnToStart, ...planRoute(home, stops, opts) };
+  const c = {
+    lat: stops.reduce((n, s) => n + s.geo.lat, 0) / stops.length,
+    lng: stops.reduce((n, s) => n + s.geo.lng, 0) / stops.length,
+  };
+  let first = stops[0];
+  let best = Infinity;
+  for (const s of stops) {
+    const d = haversineKm(c, s.geo);
+    if (d < best - EPS || (Math.abs(d - best) <= EPS && s.id < first.id)) {
+      best = d;
+      first = s;
+    }
+  }
+  const rest = planRoute(first.geo, stops.filter((s) => s !== first), { returnToStart: false });
+  return {
+    start: first.geo,
+    fromHome: false,
+    returning: false,
+    order: [first.id, ...rest.order],
+    legsKm: [0, ...rest.legsKm],
+    totalKm: rest.totalKm,
+  };
+}

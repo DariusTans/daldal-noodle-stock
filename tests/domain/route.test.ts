@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm, planRoute, roundStops } from '../../src/domain/route.js';
+import { haversineKm, planRoute, planTrip, roundStops } from '../../src/domain/route.js';
 import { emptyShop } from '../../src/domain/empty.js';
 import type { Geo, Product, Round, ShopState } from '../../src/domain/types.js';
 
@@ -141,5 +141,32 @@ describe('roundStops', () => {
   });
   it('no POS import → no stops', () => {
     expect(roundStops(state(), round(null))).toEqual([]);
+  });
+});
+
+describe('planTrip', () => {
+  const line = [
+    { id: 'a', geo: { lat: 0, lng: 0 } },
+    { id: 'c', geo: { lat: 0, lng: 2 } },
+    { id: 'm', geo: { lat: 0, lng: 1 } },
+  ];
+  it('no stops → null', () => {
+    expect(planTrip(BKK, [], { returnToStart: true })).toBeNull();
+    expect(planTrip(null, [], { returnToStart: true })).toBeNull();
+  });
+  it('with home: same as planRoute from home', () => {
+    const t = planTrip({ lat: 0, lng: -1 }, line, { returnToStart: true })!;
+    const r = planRoute({ lat: 0, lng: -1 }, line, { returnToStart: true });
+    expect(t).toEqual({ start: { lat: 0, lng: -1 }, fromHome: true, returning: true, ...r });
+  });
+  it('no home: starts at the stop nearest the centroid, one way, first leg 0', () => {
+    const t = planTrip(null, line, { returnToStart: true })!;
+    expect(t.fromHome).toBe(false);
+    expect(t.returning).toBe(false);
+    expect(t.start).toEqual({ lat: 0, lng: 1 });
+    expect(t.order).toEqual(['m', 'a', 'c']);
+    expect(t.legsKm[0]).toBe(0);
+    expect(t.legsKm).toHaveLength(3);
+    expect(t.totalKm).toBeCloseTo(haversineKm(line[2].geo, line[0].geo) + haversineKm(line[0].geo, line[1].geo), 9);
   });
 });
