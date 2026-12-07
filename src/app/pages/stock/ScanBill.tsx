@@ -7,7 +7,7 @@ import {
 } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
-import { cn } from '@/app/lib/utils';
+import { cn, SHEET_DIALOG } from '@/app/lib/utils';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, NativeSelect } from './common';
 import { matchByName, mockReadBill, type BillReader } from './billReader';
@@ -16,10 +16,6 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const read: BillReader = mockReadBill;
 
-/** Full screen on a phone, a centred dialog from `sm` up. */
-const SHEET =
-  'top-0 left-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 ' +
-  'sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[92vh] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border';
 /** 48px touch targets and 16px text (no iOS zoom on focus). */
 const FIELD = 'h-12 text-base md:text-base';
 
@@ -189,7 +185,7 @@ export function ScanBill({ round }: { round: Round }) {
 
       {/* review */}
       <Dialog open={!!draft} onOpenChange={(o) => !o && close()}>
-        <DialogContent className={SHEET} onInteractOutside={(e) => e.preventDefault()}>
+        <DialogContent className={SHEET_DIALOG} onInteractOutside={(e) => e.preventDefault()}>
           <DialogHeader className="border-b px-4 pt-4 pb-3 pr-12 sm:px-6">
             <DialogTitle>ตรวจบิล</DialogTitle>
             <DialogDescription>แก้ให้ตรงกับบิล แล้วกดยืนยัน (ตัวอ่านบิลตอนนี้เป็นตัวจำลอง)</DialogDescription>
