@@ -15,3 +15,19 @@ coverage/
 .app-test-kit/*.bak
 .app-test-kit/*.tmp
 .app-test-kit/auth/
+# tf-kit
+.tf-kit
+.tf-kit/session.json
+.tf-kit/report-*.json
+.tf-kit/test-results/
+.tf-kit/*.bak
+.tf-kit/*.tmp
+
+# playwright
+.playwright-mcp
+
+# superpower
+.superpowers
+
+#e2e
+e2e

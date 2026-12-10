@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "rev": 0,
+  "project": {
+    "name": "",
+    "baseUrl": "",
+    "stack": [],
+    "analyzedAt": null,
+    "level": "standard",
+    "signoffs": []
+  },
+  "features": [],
+  "journeys": [],
+  "testCases": [],
+  "runs": [],
+  "requests": [],
+  "feedback": []
+}
