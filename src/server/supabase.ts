@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { CommitResult, MemberRole } from '../db/database.types.js';
 import type { ShopState } from '../domain/index.js';
 import { HttpError } from './http.js';
+import { iappReceiptReader } from './iapp.js';
 import type { Deps, EvidenceRow, Member, Membership } from './ports.js';
 
 export interface SupabaseEnv {
@@ -14,6 +15,8 @@ export interface SupabaseEnv {
   /** Where invitation links land (the deployed site). */
   siteUrl?: string;
   allowShopCreation?: boolean;
+  /** iApp receipt OCR key (server-only). Absent → bill scan answers 503. */
+  iappApiKey?: string;
 }
 
 interface MemberRow {
@@ -60,6 +63,9 @@ export function supabaseDeps(env: SupabaseEnv): Deps {
 
   return {
     allowShopCreation: env.allowShopCreation ?? true,
+    receipts: env.iappApiKey
+      ? iappReceiptReader(env.iappApiKey, { log: (m) => console.error('[daldal-ocr]', m) })
+      : undefined,
     log: (message, detail) => console.error('[daldal-api]', message, detail),
 
     auth: {
