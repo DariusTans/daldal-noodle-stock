@@ -32,7 +32,7 @@ test.describe('J-005 สร้างคำขอจ่าย → อนุมั
     const title = `ค่าน้ำแข็ง ATK ${Date.now().toString(36)}`;
     await fillRequest(page, { title, payee: 'ร้านน้ำแข็งเจ๊หมวย', amount: '123.45' });
     await page.getByRole('button', { name: 'ส่งพิจารณา' }).click();
-    await toast(page, 'ส่งคำขอจ่ายแล้ว');
+    await toast(page, 'ส่งคำขอให้พิจารณาแล้ว');
     await expect(rowOf(page, title)).toContainText('รออนุมัติ');
     await evidence(page, `สร้างคำขอ "${title}" 123.45 บาท แล้วเห็นในตารางสถานะ รออนุมัติ`);
 
@@ -48,6 +48,7 @@ test.describe('J-005 สร้างคำขอจ่าย → อนุมั
     await expect(page.getByText('เสร็จสิ้น')).toBeVisible();
     await expect(page.getByText('bill.png')).toBeVisible();
     await evidence(page, 'บันทึกจ่ายแล้ว คำขอสถานะ จ่ายแล้ว ผู้ทำต่อ เสร็จสิ้น เห็นหลักฐาน bill.png');
+    await page.getByRole('button', { name: 'ปิด', exact: true }).click();
 
     await nav(page).getByRole('link', { name: 'เงินร้าน' }).click();
     await page.getByRole('tab', { name: 'กองเงิน' }).click();
@@ -97,7 +98,7 @@ test.describe('J-005 สร้างคำขอจ่าย → อนุมั
     await page.getByRole('button', { name: 'ส่งพิจารณา' }).click();
     await expect(rowOf(page, tag)).toContainText('<script>window.__atk_xss=2</script>');
     await rowOf(page, tag).getByRole('button', { name: 'เปิดรายการ' }).click();
-    await expect(page.getByText('<b>ร้าน</b>')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('<b>ร้าน</b>')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __atk_xss?: number }).__atk_xss)).toBeUndefined();
     expect(await page.locator('main img[src="x"], main script').count()).toBe(0);
     await evidence(page, 'ชื่อรายการที่มี <img onerror> และ <script> แสดงเป็นตัวอักษรในหน้ารายละเอียด ไม่รันโค้ด');
@@ -120,7 +121,7 @@ test.describe('J-005 สร้างคำขอจ่าย → อนุมั
     await page.unroute('**/api/action');
     await page.keyboard.press('Escape');
     await page.reload();
-    await expect(page.getByText('รออนุมัติ', { exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('รออนุมัติ', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'อนุมัติคำขอ' })).toBeVisible();
     await evidence(page, 'รีเฟรชแล้วคำขอยังสถานะ รออนุมัติ ไม่ถูกเปลี่ยนครึ่งๆ กลางๆ');
   });

@@ -27,7 +27,7 @@ test.describe('J-006 ปรับยอดกองเงินพร้อม�
     await adjust(page, '2500.50', reason);
     await evidence(page, 'เปิดหน้าต่างปรับยอดกองเงินหมุน กรอกยอดใหม่ 2500.50 และเหตุผลแล้ว');
     await page.getByRole('button', { name: 'บันทึกยอด' }).click();
-    await toast(page, 'บันทึกยอดแล้ว');
+    await toast(page, 'บันทึกยอดกองเงินแล้ว');
     await expect(page.getByTestId('fund-working')).toContainText('2,500.50');
     const row = history(page).filter({ hasText: reason });
     await expect(row).toHaveCount(1);
