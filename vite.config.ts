@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const SERVER_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SITE_URL', 'ALLOW_SHOP_CREATION'];
+const SERVER_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SITE_URL', 'ALLOW_SHOP_CREATION', 'IAPP_API_KEY'];
 
 /**
  * `npm run dev` only: serves /api/* from the same files Vercel deploys (api/<name>.ts),
