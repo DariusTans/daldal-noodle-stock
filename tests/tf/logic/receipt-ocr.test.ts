@@ -4,7 +4,7 @@ import {
 } from '../../../src/domain/receipt-ocr.js';
 import { LIVE } from '../../fixtures/receipt-live.js';
 
-describe('normalizeReceiptDocs (รูปแบบจริงจาก API: docs[])', () => {
+describe('TC-046 | normalizeReceiptDocs (รูปแบบจริงจาก API: docs[])', () => {
   it('อ่านใบเสร็จจริงที่มีวันที่เดือนไทยและบรรทัดส่วนลดติดลบ', () => {
     const [r, ...rest] = normalizeReceiptDocs(LIVE);
     expect(rest).toEqual([]);
@@ -59,7 +59,7 @@ const SAMPLE = {
   process_ms: 6821,
 };
 
-describe('normalizeReceipt (iApp Receipt OCR v3)', () => {
+describe('TC-047 | normalizeReceipt (iApp Receipt OCR v3)', () => {
   it('อ่านหัวใบเสร็จ ยอดรวม และรายการตามตัวอย่างในเอกสาร', () => {
     const r = normalizeReceipt(SAMPLE);
     expect(r.issuer.name).toBe('หจก.บุญรอดคอฟฟี (ตลาดรัตนบุรี)');
@@ -92,7 +92,7 @@ describe('normalizeReceipt (iApp Receipt OCR v3)', () => {
   });
 });
 
-describe('parseReceiptDate', () => {
+describe('TC-047 | parseReceiptDate', () => {
   it('แปลง พ.ศ. ปี 4 หลัก / 2 หลัก และ ค.ศ.', () => {
     expect(parseReceiptDate('01/02/2569')).toBe('2026-02-01');
     expect(parseReceiptDate('1-2-69')).toBe('2026-02-01');
@@ -111,7 +111,7 @@ describe('parseReceiptDate', () => {
   });
 });
 
-describe('checkReceiptFile', () => {
+describe('TC-047 | checkReceiptFile', () => {
   it('รับรูปและ PDF ไม่เกิน 50 MB', () => {
     expect(checkReceiptFile({ name: 'a.jpg', type: 'image/jpeg', size: 1000 })).toBeNull();
     expect(checkReceiptFile({ name: 'a.pdf', type: 'application/pdf', size: 1000 })).toBeNull();
@@ -124,7 +124,7 @@ describe('checkReceiptFile', () => {
   });
 });
 
-describe('ocrErrorText', () => {
+describe('TC-047 | ocrErrorText', () => {
   it('แยกกรณียังไม่ตั้ง key กับระบบไม่ว่าง', () => {
     expect(ocrErrorText(503, 'not_configured')).toMatch(/IAPP_API_KEY/);
     expect(ocrErrorText(503, 'PROCESSING_BUSY')).toMatch(/ไม่ว่าง/);
@@ -133,7 +133,7 @@ describe('ocrErrorText', () => {
   });
 });
 
-describe('receiptToScannedBill', () => {
+describe('TC-046 | receiptToScannedBill', () => {
   const live = () => normalizeReceiptDocs(LIVE);
   const withP = (over: Record<string, unknown>) =>
     normalizeReceiptDocs({ docs: [{ processed: { ...LIVE.docs[0].processed, ...over }, confidence: {} }] });

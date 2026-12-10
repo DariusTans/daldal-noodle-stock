@@ -76,7 +76,7 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, `ดาวน์โหลด daldal-opening-stock-${date}.csv ได้ (ไม่มี BOM หัวคอลัมน์ตรงแม่แบบ) และรอบขึ้นสถานะ ส่งออกแล้ว`);
   });
 
-  test('TC-019 | สแกนบิลแล้วส่วนลดถูกหักจากรายการที่เลือก แล้วบันทึกได้', async ({ page }) => {
+  test('TC-044 | สแกนบิลแล้วส่วนลดถูกหักจากรายการที่เลือก แล้วบันทึกได้', async ({ page }) => {
     await openStock(page);
     await createRound(page, uniqueDate());
     await importPos(page);
@@ -116,7 +116,7 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, 'สแกนบิลใบเดิมซ้ำ เห็นข้อความ บิลนี้บันทึกในรอบนี้ไปแล้ว และจำนวนรายการไม่เพิ่ม');
   });
 
-  test('TC-020 | อ่านบิลไม่ได้ต้องเห็นข้อความและเพิ่มรายการเองได้', async ({ page }) => {
+  test('TC-045 | อ่านบิลไม่ได้ต้องเห็นข้อความและเพิ่มรายการเองได้', async ({ page }) => {
     await openStock(page);
     await createRound(page, uniqueDate());
     await importPos(page);

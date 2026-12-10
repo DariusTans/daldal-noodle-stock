@@ -7,7 +7,7 @@ const file = { bytes: new Uint8Array([1, 2, 3]), name: 'bill.jpg', type: 'image/
 const ctx = { productNames: [] };
 const res = (body: string, status = 200) => new Response(body, { status });
 
-describe('iappReceiptReader', () => {
+describe('TC-048 | iappReceiptReader', () => {
   it('posts to iApp with apikey, file and return_ocr=false', async () => {
     let url = '';
     let init: RequestInit | undefined;

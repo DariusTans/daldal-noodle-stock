@@ -3,7 +3,7 @@ import { foldDiscounts } from '../../../src/app/pages/stock/billReader.js';
 
 const line = (key: string, amount: number, discountFor: string | null = null, label = key) => ({ key, label, amount, discountFor });
 
-describe('foldDiscounts (ส่วนลดในบิล)', () => {
+describe('TC-049 | foldDiscounts (ส่วนลดในบิล)', () => {
   it('หักส่วนลดจากรายการที่เลือก แล้วคืนยอดเฉพาะรายการปกติ', () => {
     expect(foldDiscounts([line('a', 90), line('b', 47), line('d', -30, 'b')])).toEqual({ ok: true, amounts: { a: 90, b: 17 } });
   });
