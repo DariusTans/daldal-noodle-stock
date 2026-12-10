@@ -16,7 +16,7 @@ test.describe('J-007 ดูภาพรวมแล้วกดไปตรว�
     await evidence(page, 'หน้าภาพรวมร้านข้อมูลตัวอย่าง เห็นการ์ด 4 ใบและกราฟ 4 กราฟมีแท่งข้อมูล');
     await page.getByRole('link', { name: 'ตรวจคำขอ' }).click();
     await expect(page).toHaveURL(/\/money\?status=review/);
-    await expect(page.getByRole('button', { name: 'รออนุมัติ' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('กรองสถานะ')).toHaveValue('review');
     const rows = page.getByRole('row').filter({ has: page.getByRole('cell') });
     await expect(rows.first()).toBeVisible();
     for (const t of await rows.allInnerTexts()) expect(t).toContain('รออนุมัติ');

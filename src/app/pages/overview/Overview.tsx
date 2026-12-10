@@ -102,7 +102,7 @@ export function Overview() {
           <h2 className="band-title">สต็อกและค่าใช้จ่าย</h2>
           <p className="text-muted-foreground">คำนวณจากข้อมูลที่บันทึกในร้าน</p>
         </div>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid items-stretch gap-4 min-[850px]:grid-cols-2 lg:gap-6">
           <WeeklyChart state={state} end={chartEnd} />
           <StockoutChart state={state} end={chartEnd} />
           <PlanChart state={state} />

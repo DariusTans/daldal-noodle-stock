@@ -1,0 +1,215 @@
+/* Overview charts: mirrors the prototype's chart-panel / chart-layout / chart-point rules. */
+.ov-chart { container-type: inline-size; }
+
+.ov-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+.ov-kpi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  min-width: 0;
+  background: color-mix(in srgb, var(--muted) 73%, transparent);
+  overflow-wrap: anywhere;
+}
+.ov-kpi > p { color: var(--muted-foreground); font-size: .75rem; }
+.ov-kpi > p:last-child { grid-column: 1 / -1; }
+@container (min-width: 28rem) {
+  .ov-layout { grid-template-columns: minmax(6.5rem, .43fr) minmax(0, 1fr); gap: 16px; }
+  .ov-kpi { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+}
+.ov-kpi-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-kpi-value strong { font-size: clamp(1.55rem, 2.3vw, 2.1rem); font-weight: 720; line-height: 1.16; }
+.ov-kpi-value span { color: var(--muted-foreground); font-size: .75rem; }
+.ov-kpi[data-tone=info] { background: var(--ci-info-wash); }
+.ov-kpi[data-tone=attention] { background: var(--ci-attention-wash); }
+.ov-kpi[data-tone=attention] .ov-kpi-value strong { color: var(--ci-attention-text); }
+
+/* Columns with a tooltip slot above them. */
+.ov-interactive { min-width: 0; }
+.ov-tip-slot { --tip-w: min(9.6rem, 100%); position: relative; height: 54px; }
+.ov-tip {
+  position: absolute;
+  top: 0;
+  left: clamp(0%, calc(var(--tip-pos) - var(--tip-w) / 2), calc(100% - var(--tip-w)));
+  width: var(--tip-w);
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  line-height: 1.25;
+  background: var(--foreground);
+  color: var(--background);
+}
+.ov-tip span { font-size: .69rem; }
+.ov-tip strong { font-size: .76rem; font-weight: 630; font-variant-numeric: tabular-nums; }
+
+.ov-cols {
+  --plot-h: 120px;
+  --zero: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--points), minmax(0, 1fr));
+  border-radius: 8px 8px 0 0;
+  background:
+    linear-gradient(to right, var(--border), var(--border)) 0 0 / 1px var(--plot-h) no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--border) 55%, transparent) calc(25% - 1px) 25%)
+      top / 100% var(--plot-h) no-repeat;
+}
+.ov-cols[data-comparison] { --zero: 50%; }
+.ov-point {
+  display: grid;
+  position: relative;
+  grid-template-rows: var(--plot-h) minmax(30px, auto);
+  align-items: start;
+  min-width: 0;
+  cursor: pointer;
+  color: var(--muted-foreground);
+  text-align: center;
+  outline: none;
+}
+.ov-point:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent); border-radius: 6px; }
+.ov-plot { display: block; position: relative; height: var(--plot-h); }
+.ov-plot::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--zero) - 1px);
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+.ov-point[data-active] .ov-plot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: var(--zero);
+  left: 50%;
+  border-left: 1px dashed var(--ring);
+  opacity: .8;
+}
+.ov-bar {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  width: min(66%, 48px);
+  height: var(--bar-h);
+  transform: translateX(-50%);
+  bottom: calc(100% - var(--zero));
+  border-radius: 6px 6px 3px 3px;
+  background: color-mix(in srgb, var(--primary) 55%, var(--background));
+}
+.ov-bar[data-sign="-1"] {
+  bottom: auto;
+  top: var(--zero);
+  border-radius: 3px 3px 6px 6px;
+  background: color-mix(in srgb, var(--ci-steel) 60%, var(--background));
+}
+.ov-bar[data-sign="0"] {
+  width: 6px;
+  height: 4px;
+  border-radius: 8px;
+  translate: 0 1px;
+  background: var(--border);
+}
+.ov-point[data-active] .ov-bar { background: var(--primary); box-shadow: inset 0 1px 0 rgb(255 255 255 / .32); }
+.ov-point[data-active] .ov-bar[data-sign="-1"] { background: var(--ci-steel); }
+.ov-point[data-active] .ov-bar[data-sign="0"] { background: var(--primary-text); box-shadow: none; }
+.ov-label { padding: 8px 1px 0; font-size: .68rem; line-height: 1.3; overflow-wrap: anywhere; }
+.ov-point[data-active] .ov-label { color: var(--foreground); font-weight: 650; }
+
+/* Bills chart: steel bars. */
+.ov-bills .ov-bar[data-sign="1"] { background: color-mix(in srgb, var(--ci-steel) 63%, var(--background)); }
+.ov-bills .ov-point[data-active] .ov-bar[data-sign="1"] { background: var(--ci-steel); }
+
+/* Stockout ranks. */
+.ov-ranks { min-width: 0; display: grid; gap: 4px; align-content: start; }
+.ov-rank {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: .75rem;
+  text-align: start;
+  cursor: pointer;
+}
+.ov-rank > span:first-child { overflow-wrap: anywhere; }
+.ov-rank strong { white-space: nowrap; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ov-rank:hover, .ov-rank[aria-expanded=true] { background: var(--ci-attention-wash); }
+.ov-track { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--muted); overflow: hidden; }
+.ov-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ci-sauce) 63%, var(--background));
+}
+.ov-rank:hover .ov-track > span, .ov-rank[aria-expanded=true] .ov-track > span { background: var(--ci-sauce); }
+
+/* Footers: plan table / stockout daily list. */
+.ov-note { color: var(--muted-foreground); font-size: .8125rem; }
+.ov-details { width: 100%; padding-top: 8px; border-top: 1px solid var(--border); font-size: .8125rem; }
+.ov-details summary { width: fit-content; min-height: 24px; color: var(--muted-foreground); cursor: pointer; }
+.ov-details h4 { font-weight: 600; }
+.ov-details table { width: 100%; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.ov-details :is(td, th) { padding: 4px; text-align: right; }
+.ov-details :is(td, th):first-child { text-align: left; }
+.ov-details thead, .ov-days time { color: var(--muted-foreground); }
+.ov-days { max-height: 180px; margin-top: 4px; overflow: auto; }
+.ov-days li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; border-bottom: 1px solid var(--border); }
+.ov-days strong { white-space: nowrap; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Status donut. */
+.ov-donut-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  flex: 1;
+}
+.ov-donut { display: grid; place-items: center; align-self: center; justify-self: center; width: min(100%, 216px); aspect-ratio: 1; }
+.ov-donut-ring, .ov-donut-value { grid-area: 1 / 1; }
+.ov-donut-ring {
+  align-self: stretch;
+  justify-self: stretch;
+  border-radius: 50%;
+  background: var(--donut-fill);
+  mask-image: radial-gradient(circle closest-side, transparent 70%, black 71%);
+}
+.ov-donut-value { display: grid; justify-items: center; gap: 4px; width: 64%; text-align: center; line-height: 1.15; }
+.ov-donut-value strong { font-size: clamp(1.65rem, 3vw, 2.65rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ov-donut-value span { font-size: .75rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.ov-donut-key { display: grid; gap: 4px; }
+.ov-donut-key a {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: .82rem;
+  outline: none;
+}
+.ov-donut-key a:hover, .ov-donut-key a:focus-visible { background: var(--muted); }
+.ov-donut-key i { width: 8px; height: 8px; border-radius: 50%; }
+.ov-donut-key strong { font-size: .9rem; font-variant-numeric: tabular-nums; }
+@container (max-width: 22rem) {
+  .ov-donut-body { gap: 8px; }
+  .ov-donut-key a { font-size: .73rem; padding-inline: 4px; }
+  .ov-donut-value span { font-size: .64rem; }
+}
