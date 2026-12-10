@@ -76,6 +76,78 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, `ดาวน์โหลด daldal-opening-stock-${date}.csv ได้ (ไม่มี BOM หัวคอลัมน์ตรงแม่แบบ) และรอบขึ้นสถานะ ส่งออกแล้ว`);
   });
 
+  test('TC-019 | สแกนบิลแล้วส่วนลดถูกหักจากรายการที่เลือก แล้วบันทึกได้', async ({ page }) => {
+    await openStock(page);
+    await createRound(page, uniqueDate());
+    await importPos(page);
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
+    await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
+    const names = (await page.locator('#pu-product option').allTextContents()).map((t) => t.split(' · ')[0]!.trim());
+    await page.keyboard.press('Escape');
+    const [n1, n2] = names;
+    const bill = { vendorName: 'ร้านเส้นตัวอย่าง', receiptNo: '0001', total: 107, lines: [
+      { name: n1, qty: 2, amount: 90 }, { name: n2, qty: 1, amount: 47 }, { name: 'ส่วนลด X', qty: 1, amount: -30 },
+    ] };
+    await page.route('**/api/bill-scan', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill, pages: 1 }) }));
+    const rows = page.getByRole('row').filter({ hasText: 'เปิดบิล' });
+    const before = await rows.count();
+
+    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByLabel(/^หักจากรายการ/).locator('option:checked')).toHaveText(/^2\./);
+    await expect(dlg).toContainText('107.00 บาท');
+    await dlg.getByLabel('ร้านที่ซื้อ').selectOption({ label: 'ร้านเส้นตัวอย่าง' });
+    await evidence(page, 'สแกนบิลแล้วเห็นรายการ 2 อย่างและส่วนลด หักจากรายการที่ 2 ยอดรวม 107.00 บาท');
+    await dlg.getByRole('button', { name: /^ยืนยันบิลนี้/ }).click();
+    await expect(dlg).toBeHidden();
+    await expect(rows).toHaveCount(before + 2);
+    await expect(rows.filter({ hasText: '90.00 บาท' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: '17.00 บาท' })).toHaveCount(1);
+
+    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    await expect(dlg).toBeVisible();
+    await dlg.getByLabel('ร้านที่ซื้อ').selectOption({ label: 'ร้านเส้นตัวอย่าง' });
+    await dlg.getByRole('button', { name: /^ยืนยันบิลนี้/ }).click();
+    await expect(dlg).toContainText('บิลนี้บันทึกในรอบนี้ไปแล้ว');
+    await page.getByRole('button', { name: 'ยกเลิก' }).click();
+    await expect(rows).toHaveCount(before + 2);
+    await evidence(page, 'สแกนบิลใบเดิมซ้ำ เห็นข้อความ บิลนี้บันทึกในรอบนี้ไปแล้ว และจำนวนรายการไม่เพิ่ม');
+  });
+
+  test('TC-020 | อ่านบิลไม่ได้ต้องเห็นข้อความและเพิ่มรายการเองได้', async ({ page }) => {
+    await openStock(page);
+    await createRound(page, uniqueDate());
+    await importPos(page);
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
+    let calls = 0;
+    let mode: 'down' | 'empty' = 'down';
+    await page.route('**/api/bill-scan', (r) => {
+      calls++;
+      return mode === 'down'
+        ? r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'not_configured', message: 'ยังไม่ได้ตั้งค่า IAPP_API_KEY' }) })
+        : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill: { vendorName: '', receiptNo: '', total: 0, lines: [] }, pages: 1 }) });
+    });
+    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    await expect(page.getByText('ยังไม่ได้ตั้งค่า IAPP_API_KEY')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(calls).toBe(1);
+
+    await page.getByLabel('รูปบิล').setInputFiles({ name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(2 * 1024 * 1024, 7) });
+    await expect(page.getByText('อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG')).toBeVisible();
+    expect(calls).toBe(1);
+
+    mode = 'empty';
+    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
+    await expect(dlg.getByText('ยังไม่มีรายการ', { exact: true })).toBeVisible();
+    await dlg.getByRole('button', { name: 'เพิ่มรายการเอง' }).click();
+    await expect(dlg.getByLabel('สินค้า รายการ 1')).toBeVisible();
+    await evidence(page, 'อ่านบิลไม่ได้เห็นข้อความ และบิลว่างเพิ่มรายการเองได้');
+  });
+
   test('TC-015 | ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ', async ({ page }, info) => {
     const other = info.outputPath('export_other_branch.csv');
     fs.writeFileSync(other, fs.readFileSync(POS_FILE, 'utf8').replaceAll('[DALDAL.NOODLEHOUSE]', '[OTHER.BRANCH]'));
