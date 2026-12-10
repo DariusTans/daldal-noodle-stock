@@ -7,20 +7,9 @@
  * `BillReader`; the review screen does not change.
  */
 
-export interface ScannedLine {
-  /** Text as printed on the bill. */
-  name: string;
-  qty: number;
-  /** Line total in baht. */
-  amount: number;
-}
-export interface ScannedBill {
-  vendorName: string;
-  receiptNo: string;
-  /** Bill total in baht, as printed. */
-  total: number;
-  lines: ScannedLine[];
-}
+import type { ScannedBill, ScannedLine } from '@/domain';
+
+export type { ScannedBill, ScannedLine };
 export type BillReader = (file: File, ctx: { productNames: string[] }) => Promise<ScannedBill>;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

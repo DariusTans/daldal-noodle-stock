@@ -27,3 +27,7 @@ export {
 } from './dashboard.js';
 export type { PlanDiffStatus } from './dashboard.js';
 export { demoShop } from './demo.js';
+export {
+  OCR_ACCEPT, OCR_MAX_BYTES, checkReceiptFile, normalizeReceipt, normalizeReceiptDocs, ocrErrorText, parseReceiptDate, receiptToScannedBill,
+} from './receipt-ocr.js';
+export type { ReceiptItem, ReceiptOcr, ScannedLine, ScannedBill } from './receipt-ocr.js';
