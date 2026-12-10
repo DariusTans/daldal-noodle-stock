@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { matchByName, mockReadBill } from '../../src/app/pages/stock/billReader.js';
+import { matchByName } from '../../src/app/pages/stock/billReader.js';
 import { receiptToScannedBill } from '../../src/domain/receipt-ocr.js';
 import { demoReceiptReader } from '../../src/server/memory.js';
 
@@ -41,16 +41,5 @@ describe('demoReceiptReader', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe('mockReadBill', () => {
-  it('returns shop products plus lines that match nothing, with a total equal to the lines', async () => {
-    const bill = await mockReadBill(new File([], 'bill.png'), { productNames: items.map((i) => i.name) });
-    const matched = bill.lines.filter((l) => matchByName(l.name, items));
-    expect(matched).toHaveLength(3);
-    expect(bill.lines.length - matched.length).toBe(2);
-    expect(bill.total).toBe(bill.lines.reduce((n, l) => n + l.amount, 0));
-    expect(bill.receiptNo).toMatch(/^\d{9}$/);
   });
 });

@@ -1,34 +1,11 @@
 /**
- * Bill reading for "สแกนบิล".
- *
- * MOCKUP: `mockReadBill` does not look at the image. It returns a plausible bill built from the
- * shop's own products plus a couple of lines that match nothing, so the review step (fix a name,
- * delete a line, add one by hand) can be tried end to end. A real reader only has to implement
- * `BillReader`; the review screen does not change.
+ * Bill reading helpers for "สแกนบิล". The bill itself is read on the server (POST /api/bill-scan,
+ * see `api.scanBill`); this module matches printed names to products and folds discount lines.
  */
 
 import type { ScannedBill, ScannedLine } from '@/domain';
 
 export type { ScannedBill, ScannedLine };
-export type BillReader = (file: File, ctx: { productNames: string[] }) => Promise<ScannedBill>;
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-export const mockReadBill: BillReader = async (_file, { productNames }) => {
-  await wait(1200);
-  const picks = productNames.slice(0, 4);
-  const qtys = [10, 6, 12, 4];
-  const lines: ScannedLine[] = picks.map((name, i) => ({
-    // print one name in upper case, the way till rolls often do: still matches
-    name: i === 1 ? name.toUpperCase() : name,
-    qty: qtys[i]!,
-    amount: qtys[i]! * 45,
-  }));
-  // lines that are on the bill but are not stock items
-  lines.push({ name: 'Downy.', qty: 1, amount: 49 }, { name: 'ถุงพลาสติก', qty: 1, amount: 2 });
-  const total = lines.reduce((n, l) => n + l.amount, 0);
-  return { vendorName: 'Big C', receiptNo: String(100000000 + Math.floor(Math.random() * 899999999)), total, lines };
-};
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -43,4 +20,29 @@ export function matchByName<T extends { id: string; name: string }>(printed: str
     return pn.length >= 3 && n.length >= 3 && (pn.includes(n) || n.includes(pn));
   });
   return partial.length === 1 ? partial[0]! : null;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Subtract each discount line (amount < 0) from the line it names in `discountFor`.
+ * Returns the folded amount of every non-negative line, keyed by line key.
+ */
+export function foldDiscounts(
+  lines: { key: string; label: string; amount: number; discountFor: string | null }[],
+): { ok: true; amounts: Record<string, number> } | { ok: false; error: string } {
+  const amounts: Record<string, number> = {};
+  for (const l of lines) if (l.amount >= 0) amounts[l.key] = l.amount;
+  for (const l of lines) {
+    if (l.amount >= 0) continue;
+    if (l.discountFor === null || !Object.hasOwn(amounts, l.discountFor))
+      return { ok: false, error: 'เลือกว่าส่วนลดหักจากรายการไหน' };
+    amounts[l.discountFor] = amounts[l.discountFor]! + l.amount;
+  }
+  for (const l of lines) {
+    if (!Object.hasOwn(amounts, l.key)) continue;
+    amounts[l.key] = r2(amounts[l.key]!);
+    if (amounts[l.key]! < 0) return { ok: false, error: `ส่วนลดมากกว่ายอดของ “${l.label}”` };
+  }
+  return { ok: true, amounts };
 }

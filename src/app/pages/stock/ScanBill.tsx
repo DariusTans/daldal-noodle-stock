@@ -7,14 +7,15 @@ import {
 } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
+import { ApiError } from '@/app/lib/api';
+import { shrinkImage } from '@/app/lib/shrinkImage';
 import { cn, SHEET_DIALOG } from '@/app/lib/utils';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, NativeSelect } from './common';
-import { matchByName, mockReadBill, type BillReader } from './billReader';
+import { foldDiscounts, matchByName } from './billReader';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const read: BillReader = mockReadBill;
 
 /** 48px touch targets and 16px text (no iOS zoom on focus). */
 const FIELD = 'h-12 text-base md:text-base';
@@ -26,9 +27,16 @@ interface Line {
   productId: string;
   qty: string;
   amount: string;
+  /** A discount line (negative amount on the bill): no product, subtracted from another line. */
+  discount: boolean;
+  /** Key of the line a discount is subtracted from; null = not chosen yet (always null for item lines). */
+  discountFor: string | null;
 }
 interface Draft {
+  /** The original photo, stored as evidence (OCR gets a shrunk copy). */
   file: File;
+  /** Set once some lines of this bill were saved, so a retry is not taken for a duplicate bill. */
+  evidenceId?: string;
   vendorId: string;
   /** Shop name as read from the bill, shown when it matched no vendor. */
   vendorRead: string;
@@ -38,9 +46,11 @@ interface Draft {
 }
 
 const newKey = () => crypto.randomUUID();
+/** Signed amount of a line: a discount always subtracts, even if typed without the minus. */
+const signed = (l: Line) => (l.discount ? -Math.abs(Number(l.amount) || 0) : Number(l.amount) || 0);
 const baht = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** "สแกนบิล": photo → read lines (mock for now) → review, fix, add → save one purchase per line. */
+/** "สแกนบิล": photo → read lines (POST /api/bill-scan) → review, fix, add → save one purchase per line. */
 export function ScanBill({ round }: { round: Round }) {
   const { shopId, state } = useShop();
   const { api } = useBackend();
@@ -67,11 +77,28 @@ export function ScanBill({ round }: { round: Round }) {
     setPreview(URL.createObjectURL(f));
     setReading(true);
     try {
-      // planned items first: those are what was most likely bought
-      const planned = round.posImport?.rows.map((r) => r.productId) ?? [];
-      const ordered = [...products].sort((a, b) => Number(planned.includes(b.id)) - Number(planned.includes(a.id)));
-      const bill = await read(f, { productNames: ordered.map((p) => p.name) });
+      let small: File;
+      try {
+        small = await shrinkImage(f);
+      } catch (e) {
+        return setError(e instanceof Error ? e.message : 'อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG');
+      }
+      const { bill } = await api.scanBill(shopId, small, f.name);
       const v = matchByName(bill.vendorName, state.vendors);
+      const lines: Line[] = [];
+      for (const l of bill.lines) {
+        const discount = l.amount < 0;
+        lines.push({
+          key: newKey(),
+          printed: l.name,
+          productId: discount ? '' : (matchByName(l.name, products)?.id ?? ''),
+          qty: String(l.qty),
+          amount: String(l.amount),
+          discount,
+          // a discount usually belongs to the item printed just above it
+          discountFor: discount ? (lines.findLast((x) => !x.discount)?.key ?? null) : null,
+        });
+      }
       act.setError(null);
       setShowPhoto(false);
       setDraft({
@@ -80,16 +107,10 @@ export function ScanBill({ round }: { round: Round }) {
         vendorRead: bill.vendorName,
         receiptNo: bill.receiptNo,
         total: String(bill.total),
-        lines: bill.lines.map((l) => ({
-          key: newKey(),
-          printed: l.name,
-          productId: matchByName(l.name, products)?.id ?? '',
-          qty: String(l.qty),
-          amount: String(l.amount),
-        })),
+        lines,
       });
-    } catch {
-      setError('อ่านบิลไม่สำเร็จ ลองถ่ายใหม่ หรือกรอกเอง');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'อ่านบิลไม่สำเร็จ ลองถ่ายใหม่ หรือกรอกเอง');
     } finally {
       setReading(false);
     }
@@ -97,10 +118,18 @@ export function ScanBill({ round }: { round: Round }) {
 
   const setLine = (key: string, patch: Partial<Line>) =>
     setDraft((d) => d && { ...d, lines: d.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) });
-  const removeLine = (key: string) => setDraft((d) => d && { ...d, lines: d.lines.filter((l) => l.key !== key) });
+  const removeLine = (key: string) =>
+    setDraft((d) => d && {
+      ...d,
+      // a discount that pointed at the removed line has to be pointed somewhere else
+      lines: d.lines.filter((l) => l.key !== key).map((l) => (l.discountFor === key ? { ...l, discountFor: null } : l)),
+    });
   const addLine = () => {
     const key = newKey();
-    setDraft((d) => d && { ...d, lines: [...d.lines, { key, printed: '', productId: '', qty: '', amount: '' }] });
+    setDraft((d) => d && {
+      ...d,
+      lines: [...d.lines, { key, printed: '', productId: '', qty: '', amount: '', discount: false, discountFor: null }],
+    });
     // bring the new card into view above the fixed footer, then open its product picker
     setTimeout(() => {
       const el = document.getElementById(`sb-product-${key}`);
@@ -109,35 +138,58 @@ export function ScanBill({ round }: { round: Round }) {
     }, 50);
   };
 
-  const sum = draft?.lines.reduce((n, l) => n + (Number(l.amount) || 0), 0) ?? 0;
+  // includes discount lines, so it matches the total printed on the bill
+  const sum = Math.round((draft?.lines.reduce((n, l) => n + signed(l), 0) ?? 0) * 100) / 100;
   const total = Number(draft?.total);
   const totalOff = !!draft && draft.total !== '' && Math.abs(sum - total) >= 0.005;
-  const unmatched = draft?.lines.filter((l) => !l.productId).length ?? 0;
+  const itemCount = draft?.lines.filter((l) => !l.discount).length ?? 0;
+  const discountCount = (draft?.lines.length ?? 0) - itemCount;
+  const unmatched = draft?.lines.filter((l) => !l.discount && !l.productId).length ?? 0;
+  /** What a line is called in messages and in the "หักจากรายการ" list. */
+  const lineLabel = (l: Line) => products.find((p) => p.id === l.productId)?.name || l.printed || 'รายการที่เพิ่มเอง';
 
   const confirm = async () => {
     if (!draft) return;
     setError(null);
     if (!draft.vendorId) return setError('เลือกร้านที่ซื้อ');
-    if (draft.lines.length === 0) return setError('บิลนี้ยังไม่มีรายการ');
+    if (itemCount === 0) return setError('บิลนี้ยังไม่มีรายการ');
     if (unmatched) return setError(`มี ${unmatched} รายการที่ยังไม่ได้เลือกสินค้า เลือกให้ตรงหรือลบออกก่อน`);
-    const bad = draft.lines.findIndex((l) => !(Number(l.qty) > 0) || l.amount === '' || !(Number(l.amount) >= 0));
+    const bad = draft.lines.findIndex((l) => !l.discount && (!(Number(l.qty) > 0) || l.amount === '' || !(Number(l.amount) >= 0)));
     if (bad >= 0) return setError(`ตรวจจำนวนและยอดของรายการที่ ${bad + 1} อีกครั้ง`);
+    const badDiscount = draft.lines.findIndex((l) => l.discount && (l.amount === '' || !Number.isFinite(Number(l.amount))));
+    if (badDiscount >= 0) return setError(`ตรวจยอดส่วนลดของรายการที่ ${badDiscount + 1} อีกครั้ง`);
+    const folded = foldDiscounts(draft.lines.map((l) => ({
+      key: l.key,
+      label: lineLabel(l),
+      // a discount typed without the minus still subtracts
+      amount: l.discount ? -Math.abs(Number(l.amount)) : Number(l.amount),
+      discountFor: l.discount ? l.discountFor : null,
+    })));
+    if (!folded.ok) return setError(folded.error);
     setBusy(true);
     try {
       const evidenceId = await api.uploadEvidence(shopId, draft.file);
-      const lines = [...draft.lines];
+      // the server dedupes evidence by content: same photo → same id
+      if (evidenceId !== draft.evidenceId && round.purchases.some((p) => p.evidenceId === evidenceId))
+        return setError('บิลนี้บันทึกในรอบนี้ไปแล้ว');
+      const lines = draft.lines.filter((l) => !l.discount);
       for (let i = 0; i < lines.length; i++) {
         const l = lines[i]!;
         const last = i === lines.length - 1;
         const ok = await act.run(
           'savePurchase',
           { date: round.date, productId: l.productId, vendorId: draft.vendorId, qty: Number(l.qty),
-            amount: toSatang(Number(l.amount)), evidenceId },
+            amount: toSatang(folded.amounts[l.key]!), evidenceId },
           last ? `บันทึกบิลแล้ว ${lines.length} รายการ` : undefined,
         );
         if (!ok) {
-          // drop what was saved so a retry does not add it twice
-          setDraft((d) => d && { ...d, lines: d.lines.slice(i) });
+          // drop what was saved (and the discounts already folded into it) so a retry does not add it twice
+          const saved = new Set(lines.slice(0, i).map((x) => x.key));
+          setDraft((d) => d && {
+            ...d,
+            evidenceId,
+            lines: d.lines.filter((x) => !saved.has(x.key) && !(x.discountFor && saved.has(x.discountFor))),
+          });
           setError(`บันทึกแล้ว ${i} จาก ${lines.length} รายการ ที่เหลือยังไม่ได้บันทึก`);
           return;
         }
@@ -200,7 +252,7 @@ export function ScanBill({ round }: { round: Round }) {
         <DialogContent className={SHEET_DIALOG} onInteractOutside={(e) => e.preventDefault()}>
           <DialogHeader className="border-b px-4 pt-4 pb-3 pr-12 sm:px-6">
             <DialogTitle>ตรวจข้อมูลที่อ่านจากบิล</DialogTitle>
-            <DialogDescription>ตรวจจำนวนและยอดเงินให้ตรงกับบิลก่อนยืนยัน (ตัวอ่านบิลตอนนี้เป็นตัวจำลอง)</DialogDescription>
+            <DialogDescription>ตรวจจำนวนและยอดเงินให้ตรงกับบิลก่อนยืนยัน</DialogDescription>
           </DialogHeader>
 
           {draft && (
@@ -263,6 +315,44 @@ export function ScanBill({ round }: { round: Round }) {
                     <li className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">ยังไม่มีรายการ</li>
                   )}
                   {draft.lines.map((l, i) => {
+                    if (l.discount) {
+                      return (
+                        <li key={l.key} className={cn('space-y-2 rounded-lg border border-dashed p-3', !l.discountFor && 'border-attention-border bg-attention-wash/50')}>
+                          <div className="flex items-start gap-2">
+                            <span className="mt-3 w-5 shrink-0 text-sm text-muted-foreground tabular-nums">{i + 1}</span>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="mt-2.5 font-medium">ส่วนลด</p>
+                              {l.printed && <p className="text-xs text-muted-foreground">บนบิล: “{l.printed}”</p>}
+                            </div>
+                            <Button variant="ghost" size="icon" className="size-12 shrink-0 text-muted-foreground"
+                              aria-label={`ลบรายการ ${i + 1}`} onClick={() => removeLine(l.key)}>
+                              <Trash2Icon className="size-5" />
+                            </Button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 pl-7">
+                            <label className="space-y-1">
+                              <span className="text-xs text-muted-foreground">หักจากรายการ</span>
+                              <NativeSelect
+                                aria-label={`หักจากรายการ (ส่วนลด รายการ ${i + 1})`}
+                                className={cn(FIELD, !l.discountFor && 'border-attention-border')}
+                                value={l.discountFor ?? ''}
+                                onChange={(e) => setLine(l.key, { discountFor: e.target.value || null })}
+                              >
+                                <option value="">— เลือกรายการ —</option>
+                                {draft.lines.map((x, j) => !x.discount && (
+                                  <option key={x.key} value={x.key}>{j + 1}. {x.printed || lineLabel(x)}</option>
+                                ))}
+                              </NativeSelect>
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-xs text-muted-foreground">ยอด (บาท)</span>
+                              <Input className={FIELD} type="number" step="0.01" inputMode="decimal" value={l.amount}
+                                aria-label={`ยอด รายการ ${i + 1}`} onChange={(e) => setLine(l.key, { amount: e.target.value })} />
+                            </label>
+                          </div>
+                        </li>
+                      );
+                    }
                     const p = products.find((x) => x.id === l.productId);
                     return (
                       <li
@@ -317,7 +407,7 @@ export function ScanBill({ round }: { round: Round }) {
               {/* fixed footer: totals + confirm stay in reach of the thumb */}
               <div className="space-y-2 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
                 <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span>รวม {draft.lines.length} รายการ</span>
+                  <span>รวม {itemCount} รายการ{discountCount > 0 && ` · ส่วนลด ${discountCount}`}</span>
                   <span className="text-lg font-semibold tabular-nums">{baht(sum)} บาท</span>
                 </div>
                 {totalOff && (
@@ -329,7 +419,7 @@ export function ScanBill({ round }: { round: Round }) {
                 <div className="flex gap-2">
                   <Button variant="outline" className="hidden h-12 sm:inline-flex" onClick={close} disabled={busy}>ยกเลิก</Button>
                   <Button className="h-12 flex-1 text-base" onClick={confirm} disabled={busy || act.pending}>
-                    {busy ? <><Loader2Icon className="animate-spin" /> กำลังบันทึก…</> : `ยืนยันบิลนี้ (${draft.lines.length} รายการ)`}
+                    {busy ? <><Loader2Icon className="animate-spin" /> กำลังบันทึก…</> : `ยืนยันบิลนี้ (${itemCount} รายการ)`}
                   </Button>
                 </div>
               </div>

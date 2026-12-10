@@ -2,7 +2,7 @@
  * Typed client for the /api contract (src/server/app.ts). Works the same against the cloud
  * backend (fetch → Vercel) and the offline demo (in-browser app), via a Transport.
  */
-import type { ShopState } from '@/domain';
+import type { ScannedBill, ShopState } from '@/domain';
 import type { Role } from '@/server/view';
 import type { ActionPayload, ActionType } from '@/server/actions';
 
@@ -53,11 +53,13 @@ export type ShopTemplate = 'blank' | 'demo';
 
 export function createApi(transport: Transport, uploader: Uploader) {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    // FormData sets its own multipart content-type (with boundary)
+    const form = body instanceof FormData;
     const res = await transport(
       new Request(new URL(path, location.origin), {
         method,
-        headers: body === undefined ? {} : { 'content-type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: body === undefined || form ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       }),
     );
     const type = res.headers.get('content-type') ?? '';
@@ -109,6 +111,13 @@ export function createApi(transport: Transport, uploader: Uploader) {
       );
       if (r.upload) await uploader(r.path, r.upload.token, file);
       return r.evidenceId;
+    },
+    /** Receipt OCR: send a (shrunk) bill photo, get the lines read from it. */
+    scanBill(shopId: string, file: Blob, name: string) {
+      const form = new FormData();
+      form.set('shopId', shopId);
+      form.set('file', file, name);
+      return call<{ bill: ScannedBill; pages: number }>('POST', '/api/bill-scan', form);
     },
     evidenceUrl: (shopId: string, id: string) =>
       call<{ url: string; name: string }>('GET', '/api/evidence' + q({ shop: shopId, id })),
