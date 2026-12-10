@@ -5,6 +5,11 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { sha256Hex } from '../../src/server/evidence';
+import { normalizeReceiptDocs, ocrErrorText } from '../../src/domain';
+import { OcrError } from '../../src/server/http';
+import { BILL_SCAN_MAX_BYTES } from '../../src/server/app';
+import type { ReceiptReader } from '../../src/server/ports';
+import { LIVE } from '../fixtures/receipt-live';
 import { harness, type Harness } from './harness';
 
 const POS_CSV = readFileSync('docs/export_items.csv', 'utf8');
@@ -296,5 +301,102 @@ for (const kind of ['pglite', 'memory'] as const)
       expect(s.body.revision).toBe(9);
       expect(s.body.state).toMatchObject({ schemaVersion: 7, revision: 9 });
       expect(s.body.state.funds).toHaveLength(3);
+    });
+  });
+
+for (const kind of ['pglite', 'memory'] as const)
+  describe(`bill-scan (${kind} backend)`, () => {
+    const calls: { bytes: Uint8Array; type: string; productNames: string[] }[] = [];
+    let behave: () => Promise<ReturnType<typeof normalizeReceiptDocs>>;
+    const reader: ReceiptReader = {
+      async read(file, ctx) {
+        calls.push({ bytes: file.bytes, type: file.type, productNames: ctx.productNames });
+        return behave();
+      },
+    };
+    let h: Harness;
+    let owner: { userId: string; token: string };
+    let staff: { userId: string; token: string };
+    let outsider: { userId: string; token: string };
+    let shopId: string;
+    const form = (id: string, file: Blob | null, name = 'bill.png') => {
+      const f = new FormData();
+      f.set('shopId', id);
+      if (file) f.set('file', file, name);
+      return f;
+    };
+    const scan = (as: string | undefined, f: FormData) =>
+      h.call('POST', '/api/bill-scan', { as, form: f });
+    const pngBlob = () => new Blob([png(9)], { type: 'image/png' });
+
+    beforeAll(async () => {
+      h = await harness(kind, { receipts: reader });
+      owner = await h.signUp('o@daldal.test');
+      staff = await h.signUp('s@daldal.test');
+      outsider = await h.signUp('x@daldal.test');
+      const r = await h.call('POST', '/api/shops', {
+        as: owner.token,
+        body: { name: 'ดัลดัล', displayName: 'พี่เจ', template: 'demo' },
+      });
+      shopId = r.body.shopId;
+      await h.call('POST', '/api/members', {
+        as: owner.token,
+        body: { shopId, email: 's@daldal.test', displayName: 'ต้น', role: 'staff' },
+      });
+    }, 60_000);
+
+    it('owner scans a bill; reader gets bytes and active product names', async () => {
+      behave = async () => normalizeReceiptDocs(LIVE);
+      const r = await scan(owner.token, form(shopId, pngBlob()));
+      expect(r.status).toBe(200);
+      expect(r.body.bill.lines).toHaveLength(5);
+      expect(r.body.pages).toBe(1);
+      const c = calls.at(-1)!;
+      expect(Array.from(c.bytes)).toEqual(Array.from(png(9)));
+      expect(c.type).toBe('image/png');
+      const st = (await h.call('GET', `/api/state?shop=${shopId}`, { as: owner.token })).body;
+      const names = st.state.products.filter((p: { active: boolean }) => p.active).map((p: { name: string }) => p.name);
+      expect(names.length).toBeGreaterThan(0);
+      expect(c.productNames).toEqual(names);
+    });
+
+    it('auth: staff 200, outsider 403, anonymous 401', async () => {
+      behave = async () => normalizeReceiptDocs(LIVE);
+      expect((await scan(staff.token, form(shopId, pngBlob()))).status).toBe(200);
+      expect((await scan(outsider.token, form(shopId, pngBlob()))).status).toBe(403);
+      expect((await scan(undefined, form(shopId, pngBlob()))).status).toBe(401);
+    });
+
+    it('rejects bad type (400) and oversize (413)', async () => {
+      expect((await scan(owner.token, form(shopId, new Blob(['x'], { type: 'text/plain' })))).status).toBe(400);
+      const big = new Blob([new Uint8Array(BILL_SCAN_MAX_BYTES + 1)], { type: 'image/png' });
+      const r = await scan(owner.token, form(shopId, big));
+      expect(r.status).toBe(413);
+      expect(r.body.error).toBe('too_large');
+    });
+
+    it('no reader configured: 503 not_configured', async () => {
+      const h2 = await harness(kind, { receipts: null });
+      const o = await h2.signUp('o2@daldal.test');
+      const s = await h2.call('POST', '/api/shops', { as: o.token, body: { name: 'a', displayName: 'b' } });
+      const r = await h2.call('POST', '/api/bill-scan', { as: o.token, form: form(s.body.shopId, pngBlob()) });
+      expect(r.status).toBe(503);
+      expect(r.body.error).toBe('not_configured');
+    }, 60_000);
+
+    it('maps provider errors and empty results', async () => {
+      behave = async () => { throw new OcrError(504, 'PROCESSING_TIMEOUT', 'x'); };
+      let r = await scan(owner.token, form(shopId, pngBlob()));
+      expect(r.status).toBe(504);
+      expect(r.body.message).toBe('อ่านบิลนานเกินไป ลองใหม่');
+      behave = async () => { throw new OcrError(402, null, 'x'); };
+      r = await scan(owner.token, form(shopId, pngBlob()));
+      expect(r.status).toBe(502);
+      expect(r.body.error).toBe('ocr_failed');
+      expect(r.body.message).toBe(ocrErrorText(402));
+      behave = async () => [];
+      r = await scan(owner.token, form(shopId, pngBlob()));
+      expect(r.status).toBe(422);
+      expect(r.body.message).toBe('อ่านบิลไม่ออก ลองถ่ายใหม่ให้เห็นทั้งใบ');
     });
   });

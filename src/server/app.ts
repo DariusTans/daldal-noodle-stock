@@ -8,6 +8,7 @@
  *   POST  /api/action                     { shopId, type, payload, baseRevision, idempotencyKey }
  *   POST  /api/evidence                   request a signed upload for a bill file
  *   GET   /api/evidence?shop=&id=         short-lived signed download URL
+ *   POST  /api/bill-scan                  multipart shopId + file → ScannedBill (receipt OCR)
  *   GET|POST|PATCH /api/members           list / invite / change role or deactivate
  *
  * Status codes: 400 invalid request · 401 not signed in · 403 not allowed · 404 not found ·
@@ -20,6 +21,7 @@ import { actions, type ActionType } from './actions.js';
 import { STORED_ATTACHMENT_MAX_BYTES, attachmentTypes } from './evidence.js';
 import {
   HttpError,
+  OcrError,
   badRequest,
   bearer,
   errorResponse,
@@ -31,6 +33,9 @@ import {
 } from './http.js';
 import type { Deps, Member } from './ports.js';
 import { viewFor } from './view.js';
+
+export const BILL_SCAN_MAX_BYTES = 4_000_000;
+const billScanTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
 
 const uuid = z.uuid();
 const idempotencyKey = z.string().min(8).max(100);
@@ -272,6 +277,47 @@ export function createApp(deps: Deps) {
     });
   }
 
+  async function billScan(req: Request) {
+    const userId = await user(req);
+    if (!deps.receipts)
+      throw new HttpError(503, 'not_configured', 'ยังไม่ได้ตั้งค่าระบบอ่านบิล');
+    if (Number(req.headers.get('content-length') ?? 0) > BILL_SCAN_MAX_BYTES + 100_000)
+      throw new HttpError(413, 'too_large', 'ไฟล์ใหญ่เกินไป');
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      throw badRequest('ส่งข้อมูลแบบ multipart ไม่ถูกต้อง');
+    }
+    const m = await member(form.get('shopId'), userId);
+    const file = form.get('file');
+    if (!(file instanceof Blob)) throw badRequest('ไม่พบไฟล์บิล');
+    if (!billScanTypes.includes(file.type)) throw badRequest('รองรับเฉพาะรูปภาพหรือ PDF');
+    if (file.size > BILL_SCAN_MAX_BYTES)
+      throw new HttpError(413, 'too_large', 'ไฟล์ใหญ่เกินไป');
+    const { data } = await load(m.shopId);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const started = Date.now();
+    let docs;
+    try {
+      docs = await deps.receipts.read(
+        { bytes, name: (file as File).name || 'bill', type: file.type },
+        { productNames: data.products.filter((p) => p.active).map((p) => p.name) },
+      );
+    } catch (e) {
+      if (!(e instanceof OcrError)) throw e;
+      deps.log?.(`bill-scan shop=${m.shopId} failed status=${e.status} code=${e.code}`);
+      if (e.status === 503) throw new HttpError(503, 'not_configured', D.ocrErrorText(503, e.code));
+      if (e.status === 504) throw new HttpError(504, 'timeout', 'อ่านบิลนานเกินไป ลองใหม่');
+      throw new HttpError(502, 'ocr_failed', D.ocrErrorText(e.status, e.code));
+    }
+    deps.log?.(
+      `bill-scan shop=${m.shopId} bytes=${bytes.length} pages=${docs.length} ms=${Date.now() - started}`,
+    );
+    if (!docs.length) throw new HttpError(422, 'unreadable', 'อ่านบิลไม่ออก ลองถ่ายใหม่ให้เห็นทั้งใบ');
+    return json({ bill: D.receiptToScannedBill(docs), pages: docs.length });
+  }
+
   type Handler = (req: Request, url: URL) => Promise<Response>;
   const routes: Record<string, Partial<Record<string, Handler>>> = {
     '/api/health': { GET: async () => json({ ok: true }) },
@@ -280,6 +326,7 @@ export function createApp(deps: Deps) {
     '/api/state': { GET: getState },
     '/api/action': { POST: postAction },
     '/api/evidence': { POST: requestUpload, GET: downloadUrl },
+    '/api/bill-scan': { POST: billScan },
     '/api/members': { GET: listMembers, POST: inviteMember, PATCH: updateMember },
   };
 

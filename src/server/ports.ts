@@ -3,7 +3,7 @@
  * (supabase.ts); tests wire them to PGlite + in-memory fakes, so the same app code is tested.
  */
 import type { CommitResult, Database, MemberRole } from '../db/database.types.js';
-import type { ShopState } from '../domain/index.js';
+import type { ReceiptOcr, ShopState } from '../domain/index.js';
 
 export type EvidenceRow = Database['public']['Tables']['evidence']['Row'] & {
   verified_at: string | null;
@@ -77,6 +77,13 @@ export interface Directory {
   inviteUser(email: string): Promise<string>;
 }
 
+export interface ReceiptReader {
+  read(
+    file: { bytes: Uint8Array; name: string; type: string },
+    ctx: { productNames: string[] },
+  ): Promise<ReceiptOcr[]>;
+}
+
 export interface Deps {
   repo: Repo;
   storage: EvidenceStorage;
@@ -84,5 +91,7 @@ export interface Deps {
   directory: Directory;
   /** Allow any signed-in user without a shop to create one (default true). */
   allowShopCreation?: boolean;
+  /** Receipt OCR (bill scan). Absent → /api/bill-scan answers 503 not_configured. */
+  receipts?: ReceiptReader;
   log?: (message: string, detail?: unknown) => void;
 }
