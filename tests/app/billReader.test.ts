@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { matchByName, mockReadBill } from '../../src/app/pages/stock/billReader.js';
+import { receiptToScannedBill } from '../../src/domain/receipt-ocr.js';
+import { demoReceiptReader } from '../../src/server/memory.js';
 
 const items = [
   { id: 'p1', name: 'Buldak Carbonara' },
@@ -19,6 +21,26 @@ describe('matchByName', () => {
   it('returns null for unknown or empty text', () => {
     expect(matchByName('Downy.', items)).toBeNull();
     expect(matchByName('  ', items)).toBeNull();
+  });
+});
+
+describe('demoReceiptReader', () => {
+  it('reads shop products, non-stock lines and one discount line as a ScannedBill', async () => {
+    vi.useFakeTimers();
+    try {
+      const names = [...items.map((i) => i.name), 'Lays classic'];
+      const all = [...items, { id: 'p4', name: 'Lays classic' }];
+      const p = demoReceiptReader.read({ bytes: new Uint8Array(), name: 'bill.png', type: 'image/png' }, { productNames: names });
+      await vi.advanceTimersByTimeAsync(1200);
+      const bill = receiptToScannedBill(await p);
+      expect(bill.lines).toHaveLength(7);
+      expect(bill.lines.filter((l) => matchByName(l.name, all))).toHaveLength(4);
+      expect(bill.lines.filter((l) => l.amount < 0)).toHaveLength(1);
+      expect(bill.receiptNo).toMatch(/^\d{9}$/);
+      expect(bill.vendorName).toBe('Big C');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
