@@ -83,7 +83,7 @@ export function ScanBill({ round }: { round: Round }) {
       } catch (e) {
         return setError(e instanceof Error ? e.message : 'อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG');
       }
-      const { bill } = await api.scanBill(shopId, small, f.name);
+      const { bill } = await api.scanBill(shopId, small, small.name);
       const v = matchByName(bill.vendorName, state.vendors);
       const lines: Line[] = [];
       for (const l of bill.lines) {

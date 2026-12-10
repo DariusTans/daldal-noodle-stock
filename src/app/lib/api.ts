@@ -117,7 +117,14 @@ export function createApi(transport: Transport, uploader: Uploader) {
       const form = new FormData();
       form.set('shopId', shopId);
       form.set('file', file, name);
-      return call<{ bill: ScannedBill; pages: number }>('POST', '/api/bill-scan', form);
+      return call<{ bill: ScannedBill; pages: number }>('POST', '/api/bill-scan', form).catch((e) => {
+        // platform-level rejection (non-JSON body) falls back to the generic text: say something useful
+        if (e instanceof ApiError && e.code === 'error' && e.message === `ระบบตอบกลับ ${e.status}`) {
+          if (e.status === 504) throw new ApiError(504, e.code, 'อ่านบิลนานเกินไป ลองใหม่', e.body);
+          if (e.status === 413) throw new ApiError(413, e.code, 'รูปใหญ่เกินไป', e.body);
+        }
+        throw e;
+      });
     },
     evidenceUrl: (shopId: string, id: string) =>
       call<{ url: string; name: string }>('GET', '/api/evidence' + q({ shop: shopId, id })),

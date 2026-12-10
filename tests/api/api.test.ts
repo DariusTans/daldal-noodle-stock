@@ -395,6 +395,16 @@ for (const kind of ['pglite', 'memory'] as const)
       expect(r.status).toBe(502);
       expect(r.body.error).toBe('ocr_failed');
       expect(r.body.message).toBe(ocrErrorText(402));
+      behave = async () => { throw new OcrError(503, 'PROCESSING_BUSY', 'x'); };
+      r = await scan(owner.token, form(shopId, pngBlob()));
+      expect(r.status).toBe(503);
+      expect(r.body.error).toBe('busy');
+      expect(r.body.message).toBe(ocrErrorText(503, 'PROCESSING_BUSY'));
+      behave = async () => { throw new OcrError(502, 'bad_response', 'x'); };
+      r = await scan(owner.token, form(shopId, pngBlob()));
+      expect(r.status).toBe(502);
+      expect(r.body.error).toBe('ocr_failed');
+      expect(r.body.message).toBe('อ่านผลจากระบบ OCR ไม่ได้ ลองใหม่อีกครั้ง');
       behave = async () => [];
       r = await scan(owner.token, form(shopId, pngBlob()));
       expect(r.status).toBe(422);

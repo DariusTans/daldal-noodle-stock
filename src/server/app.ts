@@ -307,9 +307,14 @@ export function createApp(deps: Deps) {
     } catch (e) {
       if (!(e instanceof OcrError)) throw e;
       deps.log?.(`bill-scan shop=${m.shopId} failed status=${e.status} code=${e.code}`);
-      if (e.status === 503) throw new HttpError(503, 'not_configured', D.ocrErrorText(503, e.code));
+      if (e.status === 503) throw new HttpError(503, 'busy', D.ocrErrorText(503, e.code));
       if (e.status === 504) throw new HttpError(504, 'timeout', 'อ่านบิลนานเกินไป ลองใหม่');
-      throw new HttpError(502, 'ocr_failed', D.ocrErrorText(e.status, e.code));
+      const neutral = e.code === 'bad_response' || e.code === 'unreachable';
+      throw new HttpError(
+        502,
+        'ocr_failed',
+        neutral ? 'อ่านผลจากระบบ OCR ไม่ได้ ลองใหม่อีกครั้ง' : D.ocrErrorText(e.status, e.code),
+      );
     }
     deps.log?.(
       `bill-scan shop=${m.shopId} bytes=${bytes.length} pages=${docs.length} ms=${Date.now() - started}`,
