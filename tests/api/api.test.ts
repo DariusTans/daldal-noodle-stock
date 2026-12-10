@@ -369,6 +369,7 @@ for (const kind of ['pglite', 'memory'] as const)
 
     it('rejects bad type (400) and oversize (413)', async () => {
       expect((await scan(owner.token, form(shopId, new Blob(['x'], { type: 'text/plain' })))).status).toBe(400);
+      expect((await scan(owner.token, form(shopId, new Blob(['%PDF'], { type: 'application/pdf' }), 'b.pdf'))).status).toBe(400);
       const big = new Blob([new Uint8Array(BILL_SCAN_MAX_BYTES + 1)], { type: 'image/png' });
       const r = await scan(owner.token, form(shopId, big));
       expect(r.status).toBe(413);

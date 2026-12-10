@@ -35,7 +35,7 @@ import type { Deps, Member } from './ports.js';
 import { viewFor } from './view.js';
 
 export const BILL_SCAN_MAX_BYTES = 4_000_000;
-const billScanTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+const billScanTypes = ['image/png', 'image/jpeg', 'image/webp'];
 
 const uuid = z.uuid();
 const idempotencyKey = z.string().min(8).max(100);
@@ -292,7 +292,7 @@ export function createApp(deps: Deps) {
     const m = await member(form.get('shopId'), userId);
     const file = form.get('file');
     if (!(file instanceof Blob)) throw badRequest('ไม่พบไฟล์บิล');
-    if (!billScanTypes.includes(file.type)) throw badRequest('รองรับเฉพาะรูปภาพหรือ PDF');
+    if (!billScanTypes.includes(file.type)) throw badRequest('รองรับเฉพาะรูปภาพ JPG, PNG หรือ WebP');
     if (file.size > BILL_SCAN_MAX_BYTES)
       throw new HttpError(413, 'too_large', 'ไฟล์ใหญ่เกินไป');
     const { data } = await load(m.shopId);
