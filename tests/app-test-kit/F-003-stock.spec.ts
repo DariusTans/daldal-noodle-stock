@@ -156,7 +156,96 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, 'อ่านบิลไม่ได้เห็นข้อความ และบิลว่างเพิ่มรายการเองได้');
   });
 
-  test('TC-015 | ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ', async ({ page }, info) => {
+  test('TC-052 | สแกนบิลสองภาพ: รายการแบ่งตามภาพ ลบรายการซ้ำ ส่วนลดข้ามภาพ แล้วบันทึกเป็นบิลเดียว', async ({ page }) => {
+    await openStock(page);
+    await createRound(page, uniqueDate());
+    await importPos(page);
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
+    await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
+    const names = (await page.locator('#pu-product option').allTextContents()).map((t) => t.split(' · ')[0]!.trim());
+    await page.keyboard.press('Escape');
+    const [n1, n2] = names;
+    // top: no printed total (total = its own sum); bottom: repeats n2 at the seam and prints the bill total
+    const top = { vendorName: 'ร้านเส้นตัวอย่าง', receiptNo: '0002', total: 137, lines: [{ name: n1, qty: 2, amount: 90 }, { name: n2, qty: 1, amount: 47 }] };
+    const bottom = { vendorName: '', receiptNo: '', total: 107, lines: [{ name: n2, qty: 1, amount: 47 }, { name: 'ส่วนลด X', qty: 1, amount: -30 }] };
+    await page.route('**/api/bill-scan', (r) => {
+      const isTop = r.request().postDataBuffer()!.toString('latin1').includes('top.png');
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill: isTop ? top : bottom, pages: 1 }) });
+    });
+    const png = (name: string) => ({ name, mimeType: 'image/png', buffer: fs.readFileSync(BILL) });
+    const rows = page.getByRole('row').filter({ hasText: 'เปิดบิล' });
+    const before = await rows.count();
+
+    await page.getByLabel('รูปบิล').setInputFiles(png('top.png'));
+    const photos = page.getByRole('dialog', { name: 'ภาพบิล' });
+    for (const n of ['bottom.png', 'extra3.png', 'extra4.png']) {
+      await photos.getByLabel('เพิ่มภาพบิล').setInputFiles(png(n));
+    }
+    await expect(photos.getByRole('img', { name: 'ภาพ 4' })).toBeVisible();
+    await expect(photos.getByRole('button', { name: 'ถ่ายต่อ' })).toHaveCount(0);
+    await photos.getByRole('button', { name: 'ลบภาพ 4' }).click();
+    await photos.getByRole('button', { name: 'ลบภาพ 3' }).click();
+    await evidence(page, 'ถ่ายบิลสองภาพ (บน/ล่าง) ก่อนกดอ่านบิล');
+    await photos.getByRole('button', { name: 'อ่านบิล (2 ภาพ)' }).click();
+
+    const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
+    await expect(dlg.getByText('ภาพ 1 · 2 รายการ')).toBeVisible();
+    await expect(dlg.getByText('ภาพ 2 · 2 รายการ')).toBeVisible();
+    await expect(dlg.getByLabel('ยอดบิล (บาท)')).toHaveValue('107');
+    await expect(dlg.getByLabel(/^หักจากรายการ/).locator('option:checked')).toHaveText(/^ภาพ 2 · 3\./);
+    await evidence(page, 'รายการแบ่งกลุ่มภาพ 1 / ภาพ 2 ส่วนลดในภาพ 2 หักจากรายการที่ 3');
+    await dlg.getByRole('button', { name: 'ลบรายการ 2' }).click();
+    await expect(dlg).toContainText('107.00 บาท');
+    await expect(dlg).not.toContainText('ไม่ตรงกับยอดบิล');
+    await expect(dlg.getByLabel(/^หักจากรายการ/).locator('option:checked')).toHaveText(/^ภาพ 2 · 2\./);
+    await dlg.getByLabel('ร้านที่ซื้อ').selectOption({ label: 'ร้านเส้นตัวอย่าง' });
+
+    const upload = page.waitForRequest((r) => r.url().includes('/api/evidence') && r.method() === 'POST');
+    await dlg.getByRole('button', { name: /^ยืนยันบิลนี้/ }).click();
+    const body = (await upload).postDataJSON();
+    expect([body.type, body.name]).toEqual(['image/jpeg', 'bill-2-photos.jpg']);
+    await expect(dlg).toBeHidden();
+    await expect(rows).toHaveCount(before + 2);
+    await expect(rows.filter({ hasText: '90.00 บาท' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: '17.00 บาท' })).toHaveCount(1);
+    await evidence(page, 'บันทึกบิลสองภาพเป็น 2 รายการ (90.00 และ 17.00 บาท) หลักฐานเป็นภาพรวมภาพเดียว');
+  });
+
+  test('TC-053 | ภาพหนึ่งอ่านไม่ผ่าน: เห็นข้อความที่ภาพนั้น อ่านใหม่เฉพาะภาพที่ล้ม', async ({ page }) => {
+    await openStock(page);
+    await createRound(page, uniqueDate());
+    await importPos(page);
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
+    const calls = { top: 0, bottom: 0 };
+    await page.route('**/api/bill-scan', (r) => {
+      const isTop = r.request().postDataBuffer()!.toString('latin1').includes('top.png');
+      const n = ++calls[isTop ? 'top' : 'bottom'];
+      if (!isTop && n === 1)
+        return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'busy', message: 'ระบบ OCR ไม่ว่าง ลองใหม่อีกครั้ง' }) });
+      const bill = { vendorName: '', receiptNo: '', total: 10, lines: [{ name: isTop ? 'บน' : 'ล่าง', qty: 1, amount: 5 }] };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill, pages: 1 }) });
+    });
+    const png = (name: string) => ({ name, mimeType: 'image/png', buffer: fs.readFileSync(BILL) });
+    await page.getByLabel('รูปบิล').setInputFiles(png('top.png'));
+    const photos = page.getByRole('dialog', { name: 'ภาพบิล' });
+    await photos.getByLabel('เพิ่มภาพบิล').setInputFiles(png('bottom.png'));
+    await photos.getByRole('button', { name: /^อ่านบิล/ }).click();
+    await expect(photos.getByText('ระบบ OCR ไม่ว่าง ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(photos.getByRole('button', { name: 'ถ่ายภาพ 2 ใหม่' })).toBeVisible();
+    await expect(photos.getByRole('button', { name: 'ถ่ายภาพ 1 ใหม่' })).toHaveCount(0);
+    await evidence(page, 'ภาพ 2 อ่านไม่ผ่าน เห็นข้อความที่ภาพนั้นและปุ่มถ่ายใหม่');
+
+    await photos.getByRole('button', { name: /^อ่านบิล/ }).click();
+    const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
+    await expect(dlg.getByText('ภาพ 2 · 1 รายการ')).toBeVisible();
+    await expect(dlg.getByText('ภาพ 1 · 1 รายการ')).toBeVisible();
+    expect(calls).toEqual({ top: 1, bottom: 2 });
+    await evidence(page, 'กดอ่านอีกครั้ง ส่งเฉพาะภาพ 2 แล้วเปิดหน้าตรวจสองกลุ่ม');
+  });
+
+  test('TC-015 |ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ', async ({ page }, info) => {
     const other = info.outputPath('export_other_branch.csv');
     fs.writeFileSync(other, fs.readFileSync(POS_FILE, 'utf8').replaceAll('[DALDAL.NOODLEHOUSE]', '[OTHER.BRANCH]'));
     await openStock(page);
