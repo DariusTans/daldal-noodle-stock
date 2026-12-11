@@ -46,3 +46,34 @@ export function foldDiscounts(
   }
   return { ok: true, amounts };
 }
+
+/** A scanned line plus the photo it was read from (0-based, in shooting order). */
+export interface MergedLine extends ScannedLine {
+  photo: number;
+}
+export interface MergedBill {
+  vendorName: string;
+  receiptNo: string;
+  total: number;
+  lines: MergedLine[];
+}
+
+const linesSum = (b: ScannedBill) => b.lines.reduce((s, l) => s + l.amount, 0);
+
+/**
+ * Several photos of one long receipt → one bill. Lines keep photo order; shop and receipt number come
+ * from the first photo that has them. The total comes from the last photo that printed one: a photo
+ * whose total equals its own line sum is taken as having none (`receiptToScannedBill` falls back to the
+ * sum), and when no photo printed a total the bill total is the sum of every line.
+ */
+export function mergeScannedBills(bills: ScannedBill[]): MergedBill {
+  if (bills.length === 0) throw new Error('no bills');
+  const lines = bills.flatMap((b, photo) => b.lines.map((l) => ({ ...l, photo })));
+  const printed = bills.length === 1 ? bills[0] : bills.findLast((b) => Math.abs(b.total - linesSum(b)) >= 0.005);
+  return {
+    vendorName: bills.find((b) => b.vendorName)?.vendorName ?? '',
+    receiptNo: bills.find((b) => b.receiptNo)?.receiptNo ?? '',
+    total: printed ? printed.total : r2(lines.reduce((s, l) => s + l.amount, 0)),
+    lines,
+  };
+}
