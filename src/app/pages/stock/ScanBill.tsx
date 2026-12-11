@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CameraIcon, ImageIcon, Loader2Icon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react';
 import { toSatang, type Round } from '@/domain';
 import { Button } from '@/app/components/ui/button';
@@ -12,7 +12,8 @@ import { shrinkImage } from '@/app/lib/shrinkImage';
 import { cn, SHEET_DIALOG } from '@/app/lib/utils';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, NativeSelect } from './common';
-import { foldDiscounts, matchByName } from './billReader';
+import { foldDiscounts, matchByName, mergeScannedBills } from './billReader';
+import { ScanBillPhotos, type BillPhoto } from './ScanBillPhotos';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -33,8 +34,8 @@ interface Line {
   discountFor: string | null;
 }
 interface Draft {
-  /** The original photo, stored as evidence (OCR gets a shrunk copy). */
-  file: File;
+  /** The original photos, top of the bill first, stored as evidence (OCR got shrunk copies). */
+  photos: { file: File; preview: string }[];
   /** Set once some lines of this bill were saved, so a retry is not taken for a duplicate bill. */
   evidenceId?: string;
   vendorId: string;
@@ -49,14 +50,31 @@ const newKey = () => crypto.randomUUID();
 /** Signed amount of a line: a discount always subtracts, even if typed without the minus. */
 const signed = (l: Line) => (l.discount ? -Math.abs(Number(l.amount) || 0) : Number(l.amount) || 0);
 const baht = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const revoke = (photos: { preview: string }[]) => photos.forEach((p) => URL.revokeObjectURL(p.preview));
 
-/** "สแกนบิล": photo → read lines (POST /api/bill-scan) → review, fix, add → save one purchase per line. */
+/** Checks and shrinks one photo for OCR; a Thai message when it cannot be used. */
+async function preparePhoto(f: File): Promise<BillPhoto | string> {
+  if (!TYPES.includes(f.type)) return 'สแกนได้เฉพาะรูป JPG, PNG หรือ WebP';
+  if (f.size > MAX_BYTES) return 'รูปใหญ่เกิน 5 MB';
+  try {
+    const small = await shrinkImage(f);
+    return { key: newKey(), file: f, small, preview: URL.createObjectURL(f) };
+  } catch (e) {
+    return e instanceof Error ? e.message : 'อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG';
+  }
+}
+
+/**
+ * "สแกนบิล": photos of one bill (a long one takes several) → read each (POST /api/bill-scan) → one
+ * review grouped by photo, fix, add → save one purchase per line.
+ */
 export function ScanBill({ round }: { round: Round }) {
   const { shopId, state } = useShop();
   const { api } = useBackend();
   const act = useAction();
   const input = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<BillPhoto[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showPhoto, setShowPhoto] = useState(false);
@@ -67,23 +85,60 @@ export function ScanBill({ round }: { round: Round }) {
     [state.products],
   );
 
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
-
+  /** The first photo, from the "สแกนบิล" button: opens "ภาพบิล" when it can be used. */
   const onPhoto = async (f: File | undefined) => {
     setError(null);
     if (!f) return;
-    if (!TYPES.includes(f.type)) return setError('สแกนได้เฉพาะรูป JPG, PNG หรือ WebP');
-    if (f.size > MAX_BYTES) return setError('รูปใหญ่เกิน 5 MB');
-    setPreview(URL.createObjectURL(f));
+    const p = await preparePhoto(f);
+    if (typeof p === 'string') return setError(p);
+    setPhotoError(null);
+    setPhotos([p]);
+  };
+  const addPhoto = async (f: File | undefined) => {
+    setPhotoError(null);
+    if (!f) return;
+    const p = await preparePhoto(f);
+    if (typeof p === 'string') return setPhotoError(p);
+    setPhotos((ps) => [...ps, p]);
+  };
+  const replacePhoto = async (key: string, f: File | undefined) => {
+    setPhotoError(null);
+    if (!f) return;
+    const p = await preparePhoto(f);
+    if (typeof p === 'string') return setPhotoError(p);
+    setPhotos((ps) => ps.map((x) => {
+      if (x.key !== key) return x;
+      URL.revokeObjectURL(x.preview);
+      return p;
+    }));
+  };
+  const removePhoto = (key: string) => {
+    setPhotoError(null);
+    setPhotos((ps) => {
+      revoke(ps.filter((x) => x.key === key));
+      return ps.filter((x) => x.key !== key);
+    });
+  };
+  const cancelPhotos = () => {
+    revoke(photos);
+    setPhotos([]);
+  };
+
+  /** Reads every photo not read yet (in parallel); opens the review once all of them are read. */
+  const readPhotos = async () => {
+    setPhotoError(null);
     setReading(true);
     try {
-      let small: File;
-      try {
-        small = await shrinkImage(f);
-      } catch (e) {
-        return setError(e instanceof Error ? e.message : 'อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG');
-      }
-      const { bill } = await api.scanBill(shopId, small, small.name);
+      const results = await Promise.allSettled(
+        photos.map((p) => (p.bill ? Promise.resolve({ bill: p.bill }) : api.scanBill(shopId, p.small, p.small.name))),
+      );
+      const read = photos.map((p, i): BillPhoto => {
+        const r = results[i]!;
+        if (r.status === 'fulfilled') return { ...p, bill: r.value.bill, error: undefined };
+        return { ...p, error: r.reason instanceof ApiError ? r.reason.message : 'อ่านบิลไม่สำเร็จ ลองถ่ายใหม่ หรือกรอกเอง' };
+      });
+      if (read.some((p) => !p.bill)) return setPhotos(read);
+      const bill = mergeScannedBills(read.map((p) => p.bill!));
       const v = matchByName(bill.vendorName, state.vendors);
       const lines: Line[] = [];
       for (const l of bill.lines) {
@@ -102,15 +157,14 @@ export function ScanBill({ round }: { round: Round }) {
       act.setError(null);
       setShowPhoto(false);
       setDraft({
-        file: f,
+        photos: read.map(({ file, preview }) => ({ file, preview })),
         vendorId: v?.id ?? '',
         vendorRead: bill.vendorName,
         receiptNo: bill.receiptNo,
         total: String(bill.total),
         lines,
       });
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'อ่านบิลไม่สำเร็จ ลองถ่ายใหม่ หรือกรอกเอง');
+      setPhotos([]);
     } finally {
       setReading(false);
     }
@@ -168,7 +222,7 @@ export function ScanBill({ round }: { round: Round }) {
     if (!folded.ok) return setError(folded.error);
     setBusy(true);
     try {
-      const evidenceId = await api.uploadEvidence(shopId, draft.file);
+      const evidenceId = await api.uploadEvidence(shopId, draft.photos[0]!.file);
       // the server dedupes evidence by content: same photo → same id
       if (evidenceId !== draft.evidenceId && round.purchases.some((p) => p.evidenceId === evidenceId))
         return setError('บิลนี้บันทึกในรอบนี้ไปแล้ว');
@@ -194,8 +248,8 @@ export function ScanBill({ round }: { round: Round }) {
           return;
         }
       }
+      revoke(draft.photos);
       setDraft(null);
-      setPreview(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'อัปโหลดรูปบิลไม่สำเร็จ');
     } finally {
@@ -204,8 +258,8 @@ export function ScanBill({ round }: { round: Round }) {
   };
   const close = () => {
     if (busy) return;
+    if (draft) revoke(draft.photos);
     setDraft(null);
-    setPreview(null);
   };
 
   return (
@@ -230,22 +284,17 @@ export function ScanBill({ round }: { round: Round }) {
       </Button>
       {!draft && <ErrorText text={error} />}
 
-      {/* reading */}
-      <Dialog open={reading}>
-        <DialogContent className="max-w-sm gap-3 [&>button:last-child]:hidden" onInteractOutside={(e) => e.preventDefault()}>
-          <DialogHeader>
-            <DialogTitle>อ่านบิล</DialogTitle>
-            <DialogDescription>กำลังเตรียมผลอ่านให้คนตรวจ</DialogDescription>
-          </DialogHeader>
-          {preview && <img src={preview} alt="" className="mx-auto max-h-40 rounded-xl border object-contain" />}
-          <div className="h-2 overflow-hidden rounded-full bg-primary-tint" role="progressbar" aria-label="กำลังอ่านบิล">
-            <div className="h-full w-1/2 animate-[scan_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
-          </div>
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2Icon className="size-4 animate-spin" aria-hidden /> กำลังอ่านรายการจากบิล…
-          </p>
-        </DialogContent>
-      </Dialog>
+      {/* photos of this bill, then reading them */}
+      <ScanBillPhotos
+        photos={photos}
+        reading={reading}
+        error={photoError}
+        onAdd={(f) => void addPhoto(f)}
+        onReplace={(key, f) => void replacePhoto(key, f)}
+        onRemove={removePhoto}
+        onRead={() => void readPhotos()}
+        onCancel={cancelPhotos}
+      />
 
       {/* review */}
       <Dialog open={!!draft} onOpenChange={(o) => !o && close()}>
@@ -259,7 +308,7 @@ export function ScanBill({ round }: { round: Round }) {
             <>
               <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
                 {/* photo: collapsed by default, tap to compare while editing */}
-                {preview && (
+                {draft.photos.length === 1 && (
                   <div className="overflow-hidden rounded-lg border">
                     <button
                       type="button"
@@ -267,13 +316,13 @@ export function ScanBill({ round }: { round: Round }) {
                       onClick={() => setShowPhoto((s) => !s)}
                       aria-expanded={showPhoto}
                     >
-                      <img src={preview} alt="" className="size-12 rounded object-cover" />
+                      <img src={draft.photos[0]!.preview} alt="" className="size-12 rounded object-cover" />
                       <span className="flex-1">
                         <ImageIcon className="mr-1 inline size-4" />
                         {showPhoto ? 'ซ่อนรูปบิล' : 'ดูรูปบิล'}
                       </span>
                     </button>
-                    {showPhoto && <img src={preview} alt="รูปบิล" className="max-h-[60vh] w-full bg-muted object-contain" />}
+                    {showPhoto && <img src={draft.photos[0]!.preview} alt="รูปบิล" className="max-h-[60vh] w-full bg-muted object-contain" />}
                   </div>
                 )}
 

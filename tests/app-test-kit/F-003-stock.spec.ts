@@ -18,6 +18,12 @@ async function createRound(page: Page, date: string) {
   await expect(page.getByText('รับยอดคงเหลือหลังปิดร้าน')).toBeVisible();
 }
 
+/** Pick the first bill photo, then press อ่านบิล in "ภาพบิล". */
+async function scanPhoto(page: Page, file: Parameters<ReturnType<Page['getByLabel']>['setInputFiles']>[0] = BILL) {
+  await page.getByLabel('รูปบิล').setInputFiles(file);
+  await page.getByRole('dialog', { name: 'ภาพบิล' }).getByRole('button', { name: /^อ่านบิล/ }).click();
+}
+
 async function importPos(page: Page, file = POS_FILE) {
   await page.locator('input[type=file]').setInputFiles(file);
   await expect(page.getByRole('button', { name: 'ยืนยันรับยอด' })).toBeVisible();
@@ -93,7 +99,7 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     const rows = page.getByRole('row').filter({ hasText: 'เปิดบิล' });
     const before = await rows.count();
 
-    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    await scanPhoto(page);
     const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
     await expect(dlg).toBeVisible();
     await expect(dlg.getByLabel(/^หักจากรายการ/).locator('option:checked')).toHaveText(/^2\./);
@@ -106,7 +112,7 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await expect(rows.filter({ hasText: '90.00 บาท' })).toHaveCount(1);
     await expect(rows.filter({ hasText: '17.00 บาท' })).toHaveCount(1);
 
-    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    await scanPhoto(page);
     await expect(dlg).toBeVisible();
     await dlg.getByLabel('ร้านที่ซื้อ').selectOption({ label: 'ร้านเส้นตัวอย่าง' });
     await dlg.getByRole('button', { name: /^ยืนยันบิลนี้/ }).click();
@@ -130,17 +136,19 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
         ? r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'not_configured', message: 'ยังไม่ได้ตั้งค่า IAPP_API_KEY' }) })
         : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill: { vendorName: '', receiptNo: '', total: 0, lines: [] }, pages: 1 }) });
     });
-    await page.getByLabel('รูปบิล').setInputFiles(BILL);
-    await expect(page.getByText('ยังไม่ได้ตั้งค่า IAPP_API_KEY')).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await scanPhoto(page);
+    const photos = page.getByRole('dialog', { name: 'ภาพบิล' });
+    await expect(photos).toContainText('ยังไม่ได้ตั้งค่า IAPP_API_KEY');
     expect(calls).toBe(1);
+    await photos.getByRole('button', { name: 'ยกเลิก' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.getByLabel('รูปบิล').setInputFiles({ name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(2 * 1024 * 1024, 7) });
     await expect(page.getByText('อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG')).toBeVisible();
     expect(calls).toBe(1);
 
     mode = 'empty';
-    await page.getByLabel('รูปบิล').setInputFiles(BILL);
+    await scanPhoto(page);
     const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
     await expect(dlg.getByText('ยังไม่มีรายการ', { exact: true })).toBeVisible();
     await dlg.getByRole('button', { name: 'เพิ่มรายการเอง' }).click();
