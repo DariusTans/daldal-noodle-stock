@@ -14,7 +14,8 @@ import { cn, SHEET_DIALOG } from '@/app/lib/utils';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, NativeSelect } from './common';
 import { foldDiscounts, matchByName, mergeScannedBills } from './billReader';
-import { ScanBillPhotos, type BillPhoto } from './ScanBillPhotos';
+import { ScanBillPhotos } from './ScanBillPhotos';
+import { addBillPhoto, applyReads, replaceBillPhoto, type BillPhoto } from './billPhotos';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -81,6 +82,7 @@ export function ScanBill({ round }: { round: Round }) {
   const [photos, setPhotos] = useState<BillPhoto[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showPhoto, setShowPhoto] = useState(false);
   /** Photo opened from its group heading in the review (several photos only). */
@@ -92,59 +94,71 @@ export function ScanBill({ round }: { round: Round }) {
     [state.products],
   );
 
+  // Every change to the photo list goes through `commit`, computed from the ref: async steps (shrinking a
+  // photo, reading) then apply to the list as it is now, not as it was when they started.
+  const photosRef = useRef<BillPhoto[]>([]);
+  const commit = (next: BillPhoto[], dropped: BillPhoto[] = []) => {
+    revoke(dropped);
+    photosRef.current = next;
+    setPhotos(next);
+  };
+  /** Checks and shrinks a picked photo; the picker is locked meanwhile. */
+  const prepare = async (f: File) => {
+    setPreparing(true);
+    try {
+      return await preparePhoto(f);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
   /** The first photo, from the "สแกนบิล" button: opens "ภาพบิล" when it can be used. */
   const onPhoto = async (f: File | undefined) => {
     setError(null);
     if (!f) return;
-    const p = await preparePhoto(f);
+    const p = await prepare(f);
     if (typeof p === 'string') return setError(p);
     setPhotoError(null);
-    setPhotos([p]);
+    commit([p], photosRef.current);
   };
   const addPhoto = async (f: File | undefined) => {
     setPhotoError(null);
     if (!f) return;
-    const p = await preparePhoto(f);
+    const p = await prepare(f);
     if (typeof p === 'string') return setPhotoError(p);
-    setPhotos((ps) => [...ps, p]);
+    const r = addBillPhoto(photosRef.current, p);
+    commit(r.photos, r.dropped);
   };
   const replacePhoto = async (key: string, f: File | undefined) => {
     setPhotoError(null);
     if (!f) return;
-    const p = await preparePhoto(f);
+    const p = await prepare(f);
     if (typeof p === 'string') return setPhotoError(p);
-    setPhotos((ps) => ps.map((x) => {
-      if (x.key !== key) return x;
-      URL.revokeObjectURL(x.preview);
-      return p;
-    }));
+    const r = replaceBillPhoto(photosRef.current, key, p);
+    commit(r.photos, r.dropped);
   };
   const removePhoto = (key: string) => {
     setPhotoError(null);
-    setPhotos((ps) => {
-      revoke(ps.filter((x) => x.key === key));
-      return ps.filter((x) => x.key !== key);
-    });
+    const ps = photosRef.current;
+    commit(ps.filter((x) => x.key !== key), ps.filter((x) => x.key === key));
   };
-  const cancelPhotos = () => {
-    revoke(photos);
-    setPhotos([]);
-  };
+  const cancelPhotos = () => commit([], photosRef.current);
 
   /** Reads every photo not read yet (in parallel); opens the review once all of them are read. */
   const readPhotos = async () => {
     setPhotoError(null);
     setReading(true);
     try {
-      const results = await Promise.allSettled(
-        photos.map((p) => (p.bill ? Promise.resolve({ bill: p.bill }) : api.scanBill(shopId, p.small, p.small.name))),
-      );
-      const read = photos.map((p, i): BillPhoto => {
-        const r = results[i]!;
-        if (r.status === 'fulfilled') return { ...p, bill: r.value.bill, error: undefined };
-        return { ...p, error: r.reason instanceof ApiError ? r.reason.message : 'อ่านบิลไม่สำเร็จ ลองถ่ายใหม่ หรือกรอกเอง' };
-      });
-      if (read.some((p) => !p.bill)) return setPhotos(read);
+      const pending = photosRef.current.filter((p) => !p.bill);
+      const settled = await Promise.allSettled(pending.map((p) => api.scanBill(shopId, p.small, p.small.name)));
+      const results = new Map(pending.map((p, i) => {
+        const r = settled[i]!;
+        return [p.key, r.status === 'fulfilled'
+          ? { bill: r.value.bill }
+          : { error: r.reason instanceof ApiError ? r.reason.message : 'อ่านบิลไม่สำเร็จ ลองถ่ายใหม่ หรือกรอกเอง' }];
+      }));
+      const read = applyReads(photosRef.current, results);
+      if (read.length === 0 || read.some((p) => !p.bill)) return commit(read);
       const bill = mergeScannedBills(read.map((p) => p.bill!));
       const v = matchByName(bill.vendorName, state.vendors);
       const lines: Line[] = [];
@@ -172,7 +186,8 @@ export function ScanBill({ round }: { round: Round }) {
         total: String(bill.total),
         lines,
       });
-      setPhotos([]);
+      setOpenPhoto(null);
+      commit([]);
     } finally {
       setReading(false);
     }
@@ -213,13 +228,28 @@ export function ScanBill({ round }: { round: Round }) {
   /** "หักจากรายการ" choice: says which photo the line is on when the bill has several. */
   const optionLabel = (x: Line, j: number) =>
     `${multi && x.photo !== null ? `ภาพ ${x.photo + 1} · ` : ''}${j + 1}. ${x.printed || lineLabel(x)}`;
-  /** Heading before the first line of each photo (several photos only); tap the thumbnail to see that photo. */
-  const groupHeader = (i: number) => {
-    if (!draft || !multi) return null;
-    const photo = draft.lines[i]!.photo;
-    if (i > 0 && draft.lines[i - 1]!.photo === photo) return null;
-    const count = draft.lines.filter((x) => x.photo === photo).length;
-    if (photo === null) {
+  /**
+   * Group headings (several photos only). Lines are ordered by photo, hand-added ones last; every photo
+   * gets a heading, also one with no lines (say the bottom of the bill with only the total), so it can
+   * still be opened. `headersBefore(i)` gives the headings that go before line i, `headersBefore(len)`
+   * the ones after the last line.
+   */
+  const headersBefore = (i: number) => {
+    if (!draft || !multi) return [];
+    const n = draft.photos.length;
+    const at = (j: number) => draft.lines[j]!.photo ?? n;
+    const from = i > 0 ? at(i - 1) + 1 : 0;
+    const to = i < draft.lines.length ? at(i) : n - 1;
+    const out = [];
+    for (let k = from; k <= to; k++) out.push(groupHeader(k));
+    return out;
+  };
+  /** Heading of photo `photo` (tap to see it), or of the hand-added lines when photo = photos.length. */
+  const groupHeader = (photo: number) => {
+    if (!draft) return null;
+    const hand = photo === draft.photos.length;
+    const count = draft.lines.filter((x) => x.photo === (hand ? null : photo)).length;
+    if (hand) {
       return (
         <li key="g-hand" role="presentation" className="border-b pt-2 pb-1 text-sm font-medium text-muted-foreground">
           {`เพิ่มเอง · ${count} รายการ`}
@@ -323,7 +353,7 @@ export function ScanBill({ round }: { round: Round }) {
         className="w-full sm:w-auto"
         title="ถ่ายบิลทั้งใบให้เห็นชัด ระบบจะอ่านรายการให้ตรวจก่อนบันทึก"
         onClick={() => input.current?.click()}
-        disabled={reading}
+        disabled={reading || preparing}
       >
         <CameraIcon /> สแกนบิล
       </Button>
@@ -333,6 +363,7 @@ export function ScanBill({ round }: { round: Round }) {
       <ScanBillPhotos
         photos={photos}
         reading={reading}
+        preparing={preparing}
         error={photoError}
         onAdd={(f) => void addPhoto(f)}
         onReplace={(key, f) => void replacePhoto(key, f)}
@@ -408,7 +439,7 @@ export function ScanBill({ round }: { round: Round }) {
                   {draft.lines.length === 0 && (
                     <li className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">ยังไม่มีรายการ</li>
                   )}
-                  {draft.lines.flatMap((l, i) => [groupHeader(i), (() => {
+                  {draft.lines.flatMap((l, i) => [...headersBefore(i), (() => {
                     if (l.discount) {
                       return (
                         <li key={l.key} className={cn('space-y-2 rounded-lg border border-dashed p-3', !l.discountFor && 'border-attention-border bg-attention-wash/50')}>
@@ -492,6 +523,7 @@ export function ScanBill({ round }: { round: Round }) {
                       </li>
                     );
                   })()])}
+                  {headersBefore(draft.lines.length)}
                 </ul>
                 <Button variant="outline" className="h-12 w-full border-dashed text-base" onClick={addLine}>
                   <PlusIcon /> เพิ่มรายการเอง

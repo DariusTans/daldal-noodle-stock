@@ -1,31 +1,19 @@
 import { useRef } from 'react';
 import { CameraIcon, Loader2Icon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
-import type { ScannedBill } from '@/domain';
 import { Button } from '@/app/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/app/components/ui/dialog';
 import { cn } from '@/app/lib/utils';
 import { ErrorText } from './common';
-
-/** One photo of a bill: the original (kept as evidence), the shrunk copy sent to OCR, and its result. */
-export interface BillPhoto {
-  key: string;
-  file: File;
-  small: File;
-  preview: string;
-  /** Set once OCR read this photo: it is not sent again. */
-  bill?: ScannedBill;
-  /** Why this photo could not be read (shown on it). */
-  error?: string;
-}
-
-export const MAX_PHOTOS = 4;
+import { MAX_PHOTOS, type BillPhoto } from './billPhotos';
 
 /** "ภาพบิล": every photo of one long bill, top to bottom, before they are read. State lives in ScanBill. */
 export function ScanBillPhotos(props: {
   photos: BillPhoto[];
   reading: boolean;
+  /** A picked photo is still being checked and shrunk: nothing else may change the list yet. */
+  preparing: boolean;
   /** A photo that could not be added or replaced (the list keeps the photos it had). */
   error: string | null;
   onAdd(f: File | undefined): void;
@@ -34,7 +22,8 @@ export function ScanBillPhotos(props: {
   onRead(): void;
   onCancel(): void;
 }) {
-  const { photos, reading } = props;
+  const { photos, reading, preparing } = props;
+  const busy = reading || preparing;
   const input = useRef<HTMLInputElement>(null);
   /** Key of the photo the next pick replaces; null = add a new one. */
   const replacing = useRef<string | null>(null);
@@ -44,7 +33,7 @@ export function ScanBillPhotos(props: {
   };
 
   return (
-    <Dialog open={photos.length > 0} onOpenChange={(o) => !o && !reading && props.onCancel()}>
+    <Dialog open={photos.length > 0} onOpenChange={(o) => !o && !busy && props.onCancel()}>
       <DialogContent className="max-w-md gap-4" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>ภาพบิล</DialogTitle>
@@ -79,7 +68,7 @@ export function ScanBillPhotos(props: {
                 size="icon"
                 className="absolute top-0 right-0 size-12 rounded-none rounded-bl-lg bg-background/90"
                 aria-label={`ลบภาพ ${i + 1}`}
-                disabled={reading}
+                disabled={busy}
                 onClick={() => props.onRemove(p.key)}
               >
                 <XIcon className="size-5" />
@@ -89,7 +78,7 @@ export function ScanBillPhotos(props: {
                   <p className="flex gap-1 text-xs text-attention-text">
                     <TriangleAlertIcon className="size-4 shrink-0" /> {p.error}
                   </p>
-                  <Button variant="outline" className="h-12 w-full" aria-label={`ถ่ายภาพ ${i + 1} ใหม่`} disabled={reading}
+                  <Button variant="outline" className="h-12 w-full" aria-label={`ถ่ายภาพ ${i + 1} ใหม่`} disabled={busy}
                     onClick={() => pick(p.key)}>
                     <RotateCcwIcon /> ถ่ายใหม่
                   </Button>
@@ -99,7 +88,7 @@ export function ScanBillPhotos(props: {
           ))}
           {photos.length < MAX_PHOTOS && (
             <li>
-              <Button variant="outline" className="h-36 w-full flex-col border-dashed text-base" disabled={reading} onClick={() => pick(null)}>
+              <Button variant="outline" className="h-36 w-full flex-col border-dashed text-base" disabled={busy} onClick={() => pick(null)}>
                 <PlusIcon className="size-6" /> ถ่ายต่อ
               </Button>
             </li>
@@ -112,11 +101,13 @@ export function ScanBillPhotos(props: {
           </div>
         )}
         <div className="flex gap-2">
-          <Button variant="outline" className="h-12" onClick={props.onCancel} disabled={reading}>ยกเลิก</Button>
-          <Button className="h-12 flex-1 text-base" onClick={props.onRead} disabled={reading}>
+          <Button variant="outline" className="h-12" onClick={props.onCancel} disabled={busy}>ยกเลิก</Button>
+          <Button className="h-12 flex-1 text-base" onClick={props.onRead} disabled={busy}>
             {reading
               ? <><Loader2Icon className="animate-spin" /> กำลังอ่าน…</>
-              : <><CameraIcon /> อ่านบิล ({photos.length} ภาพ)</>}
+              : preparing
+                ? <><Loader2Icon className="animate-spin" /> กำลังเตรียมภาพ…</>
+                : <><CameraIcon /> อ่านบิล ({photos.length} ภาพ)</>}
           </Button>
         </div>
       </DialogContent>

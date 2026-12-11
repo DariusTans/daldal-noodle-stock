@@ -245,7 +245,34 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, 'กดอ่านอีกครั้ง ส่งเฉพาะภาพ 2 แล้วเปิดหน้าตรวจสองกลุ่ม');
   });
 
-  test('TC-015 |ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ', async ({ page }, info) => {
+  test('TC-055 | ภาพที่อ่านไม่เจอรายการ (เช่นท้ายบิลมีแต่ยอดรวม) ยังมีหัวกลุ่มและเปิดดูรูปได้', async ({ page }) => {
+    await openStock(page);
+    await createRound(page, uniqueDate());
+    await importPos(page);
+    await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
+    await toast(page, 'ยืนยันแผนซื้อแล้ว');
+    await page.route('**/api/bill-scan', (r) => {
+      const isTop = r.request().postDataBuffer()!.toString('latin1').includes('top.png');
+      const bill = isTop
+        ? { vendorName: '', receiptNo: '', total: 50, lines: [{ name: 'บน', qty: 1, amount: 50 }] }
+        : { vendorName: '', receiptNo: '', total: 80, lines: [] };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill, pages: 1 }) });
+    });
+    const png = (name: string) => ({ name, mimeType: 'image/png', buffer: fs.readFileSync(BILL) });
+    await page.getByLabel('รูปบิล').setInputFiles(png('top.png'));
+    const photos = page.getByRole('dialog', { name: 'ภาพบิล' });
+    await photos.getByLabel('เพิ่มภาพบิล').setInputFiles(png('bottom.png'));
+    await photos.getByRole('button', { name: 'อ่านบิล (2 ภาพ)' }).click();
+
+    const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
+    await expect(dlg.getByLabel('ยอดบิล (บาท)')).toHaveValue('80');
+    await expect(dlg.getByText('ภาพ 1 · 1 รายการ')).toBeVisible();
+    await dlg.getByText('ภาพ 2 · 0 รายการ').click();
+    await expect(dlg.getByRole('img', { name: 'รูปบิล ภาพ 2' })).toBeVisible();
+    await evidence(page, 'ภาพ 2 ไม่มีรายการ แต่ยังเห็นหัวกลุ่ม ภาพ 2 · 0 รายการ และเปิดดูรูปที่มียอดรวมได้');
+  });
+
+  test('TC-015 | ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ', async ({ page }, info) => {
     const other = info.outputPath('export_other_branch.csv');
     fs.writeFileSync(other, fs.readFileSync(POS_FILE, 'utf8').replaceAll('[DALDAL.NOODLEHOUSE]', '[OTHER.BRANCH]'));
     await openStock(page);
