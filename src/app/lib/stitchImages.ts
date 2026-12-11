@@ -1,3 +1,5 @@
+/// <reference lib="dom" />
+// (the reference keeps this file type-checking when the node-side test project imports stitchLayout)
 /** Joins several photos of one long bill, top to bottom, into one JPEG kept as the bill's evidence. */
 
 const UNREADABLE = 'อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่เป็น JPG';
