@@ -9,6 +9,7 @@ import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { ApiError } from '@/app/lib/api';
 import { shrinkImage } from '@/app/lib/shrinkImage';
+import { stitchImages } from '@/app/lib/stitchImages';
 import { cn, SHEET_DIALOG } from '@/app/lib/utils';
 import { useAction, useBackend, useShop } from '../../state';
 import { ErrorText, NativeSelect } from './common';
@@ -32,12 +33,16 @@ interface Line {
   discount: boolean;
   /** Key of the line a discount is subtracted from; null = not chosen yet (always null for item lines). */
   discountFor: string | null;
+  /** Photo the line was read from (0-based); null = added by hand. */
+  photo: number | null;
 }
 interface Draft {
   /** The original photos, top of the bill first, stored as evidence (OCR got shrunk copies). */
   photos: { file: File; preview: string }[];
   /** Set once some lines of this bill were saved, so a retry is not taken for a duplicate bill. */
   evidenceId?: string;
+  /** The photos joined into one image, kept so a retry uploads the same bytes (same evidence id). */
+  evidenceFile?: File;
   vendorId: string;
   /** Shop name as read from the bill, shown when it matched no vendor. */
   vendorRead: string;
@@ -78,6 +83,8 @@ export function ScanBill({ round }: { round: Round }) {
   const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showPhoto, setShowPhoto] = useState(false);
+  /** Photo opened from its group heading in the review (several photos only). */
+  const [openPhoto, setOpenPhoto] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const products = useMemo(
@@ -152,6 +159,7 @@ export function ScanBill({ round }: { round: Round }) {
           discount,
           // a discount usually belongs to the item printed just above it
           discountFor: discount ? (lines.findLast((x) => !x.discount)?.key ?? null) : null,
+          photo: l.photo,
         });
       }
       act.setError(null);
@@ -182,7 +190,7 @@ export function ScanBill({ round }: { round: Round }) {
     const key = newKey();
     setDraft((d) => d && {
       ...d,
-      lines: [...d.lines, { key, printed: '', productId: '', qty: '', amount: '', discount: false, discountFor: null }],
+      lines: [...d.lines, { key, printed: '', productId: '', qty: '', amount: '', discount: false, discountFor: null, photo: null }],
     });
     // bring the new card into view above the fixed footer, then open its product picker
     setTimeout(() => {
@@ -201,6 +209,37 @@ export function ScanBill({ round }: { round: Round }) {
   const unmatched = draft?.lines.filter((l) => !l.discount && !l.productId).length ?? 0;
   /** What a line is called in messages and in the "หักจากรายการ" list. */
   const lineLabel = (l: Line) => products.find((p) => p.id === l.productId)?.name || l.printed || 'รายการที่เพิ่มเอง';
+  const multi = (draft?.photos.length ?? 0) > 1;
+  /** "หักจากรายการ" choice: says which photo the line is on when the bill has several. */
+  const optionLabel = (x: Line, j: number) =>
+    `${multi && x.photo !== null ? `ภาพ ${x.photo + 1} · ` : ''}${j + 1}. ${x.printed || lineLabel(x)}`;
+  /** Heading before the first line of each photo (several photos only); tap the thumbnail to see that photo. */
+  const groupHeader = (i: number) => {
+    if (!draft || !multi) return null;
+    const photo = draft.lines[i]!.photo;
+    if (i > 0 && draft.lines[i - 1]!.photo === photo) return null;
+    const count = draft.lines.filter((x) => x.photo === photo).length;
+    if (photo === null) {
+      return (
+        <li key="g-hand" role="presentation" className="border-b pt-2 pb-1 text-sm font-medium text-muted-foreground">
+          {`เพิ่มเอง · ${count} รายการ`}
+        </li>
+      );
+    }
+    const src = draft.photos[photo]?.preview;
+    const open = openPhoto === photo;
+    return (
+      <li key={`g-${photo}`} role="presentation" className="overflow-hidden rounded-lg border bg-muted/40">
+        <button type="button" className="flex min-h-12 w-full items-center gap-3 p-2 text-left text-sm"
+          aria-expanded={open} onClick={() => setOpenPhoto(open ? null : photo)}>
+          {src && <img src={src} alt="" className="size-10 rounded object-cover" />}
+          <span className="flex-1 font-medium">{`ภาพ ${photo + 1} · ${count} รายการ`}</span>
+          <span className="text-xs text-muted-foreground"><ImageIcon className="mr-1 inline size-4" />{open ? 'ซ่อนรูป' : 'ดูรูป'}</span>
+        </button>
+        {open && src && <img src={src} alt={`รูปบิล ภาพ ${photo + 1}`} className="max-h-[60vh] w-full bg-muted object-contain" />}
+      </li>
+    );
+  };
 
   const confirm = async () => {
     if (!draft) return;
@@ -222,7 +261,13 @@ export function ScanBill({ round }: { round: Round }) {
     if (!folded.ok) return setError(folded.error);
     setBusy(true);
     try {
-      const evidenceId = await api.uploadEvidence(shopId, draft.photos[0]!.file);
+      let file = draft.photos[0]!.file;
+      if (draft.photos.length > 1) {
+        file = draft.evidenceFile ?? (await stitchImages(draft.photos.map((p) => p.file)));
+        const joined = file;
+        setDraft((d) => d && { ...d, evidenceFile: joined });
+      }
+      const evidenceId = await api.uploadEvidence(shopId, file);
       // the server dedupes evidence by content: same photo → same id
       if (evidenceId !== draft.evidenceId && round.purchases.some((p) => p.evidenceId === evidenceId))
         return setError('บิลนี้บันทึกในรอบนี้ไปแล้ว');
@@ -363,7 +408,7 @@ export function ScanBill({ round }: { round: Round }) {
                   {draft.lines.length === 0 && (
                     <li className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">ยังไม่มีรายการ</li>
                   )}
-                  {draft.lines.map((l, i) => {
+                  {draft.lines.flatMap((l, i) => [groupHeader(i), (() => {
                     if (l.discount) {
                       return (
                         <li key={l.key} className={cn('space-y-2 rounded-lg border border-dashed p-3', !l.discountFor && 'border-attention-border bg-attention-wash/50')}>
@@ -389,7 +434,7 @@ export function ScanBill({ round }: { round: Round }) {
                               >
                                 <option value="">— เลือกรายการ —</option>
                                 {draft.lines.map((x, j) => !x.discount && (
-                                  <option key={x.key} value={x.key}>{j + 1}. {x.printed || lineLabel(x)}</option>
+                                  <option key={x.key} value={x.key}>{optionLabel(x, j)}</option>
                                 ))}
                               </NativeSelect>
                             </label>
@@ -446,7 +491,7 @@ export function ScanBill({ round }: { round: Round }) {
                         </div>
                       </li>
                     );
-                  })}
+                  })()])}
                 </ul>
                 <Button variant="outline" className="h-12 w-full border-dashed text-base" onClick={addLine}>
                   <PlusIcon /> เพิ่มรายการเอง
