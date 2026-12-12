@@ -21,7 +21,8 @@ import { fmtDate, fmtQty } from '../../lib/format';
 import { useShop } from '../../state';
 
 const RETURN_KEY = 'daldal.route.return';
-const readReturn = () => {
+/** The trip-returns-home choice the route sheet remembers; the plan list orders stores by it too. */
+export const readReturn = () => {
   try {
     return localStorage.getItem(RETURN_KEY) !== '0';
   } catch {

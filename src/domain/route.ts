@@ -153,6 +153,21 @@ export function roundStops(s: ShopState, round: Round): RoundStop[] {
   return [...groups.values()];
 }
 
+/**
+ * The round's stops in shopping order: vendors with a location in `planTrip` order, then
+ * vendors without one (as given), then the unassigned group last.
+ */
+export function orderStops(home: Geo | null, stops: RoundStop[], returnToStart: boolean): RoundStop[] {
+  const located = stops.filter((s) => s.vendorId && s.geo);
+  const trip = planTrip(home, located.map((s) => ({ id: s.vendorId!, geo: s.geo! })), { returnToStart });
+  const byId = new Map(located.map((s) => [s.vendorId!, s]));
+  return [
+    ...(trip?.order ?? []).map((id) => byId.get(id)!),
+    ...stops.filter((s) => s.vendorId && !s.geo),
+    ...stops.filter((s) => !s.vendorId),
+  ];
+}
+
 export interface Trip extends PlannedRoute {
   /** Where the trip starts: our shop, or (no home set) the first stop. */
   start: Geo;

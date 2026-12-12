@@ -20,7 +20,7 @@ export {
 export type { RequestFilter, RequestDraft } from './requests.js';
 export { saveProduct, addVendor, updateVendor, setHome } from './catalog.js';
 export { isGeo, roundGeo } from './geo.js';
-export { haversineKm, planRoute, planTrip, roundStops, NO_VENDOR_NAME } from './route.js';
+export { haversineKm, orderStops, planRoute, planTrip, roundStops, NO_VENDOR_NAME } from './route.js';
 export type { RouteStop, PlannedRoute, RoundStop, Trip } from './route.js';
 export {
   weeklyPurchases, frequentStockouts, stockoutWindow, planVsBought, requestsByStatus, donutSegments,
