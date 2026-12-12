@@ -91,6 +91,7 @@ export const actions = {
       qty: z.number(),
       amount: satang,
       evidenceId: uuid.nullable().optional(),
+      fundId: fundId.nullable().optional(),
     }),
     async (s, p, c) => {
       const { evidenceId, ...rest } = p;
@@ -101,6 +102,29 @@ export const actions = {
         c.actor.displayName,
       );
     },
+  ),
+  saveBill: def(
+    obj({
+      date,
+      vendorId: id,
+      fundId: fundId.nullable(),
+      billNo: str(60).nullable().optional(),
+      replaces: z.array(id).max(200).optional(),
+      evidenceId: uuid.nullable().optional(),
+      lines: z.array(obj({ id: id.optional(), productId: id, qty: z.number(), amount: satang })).min(1).max(200),
+    }),
+    async (s, p, c) => {
+      const { evidenceId, ...rest } = p;
+      const att = evidenceId ? await storedAttachment(c, evidenceId) : null;
+      return D.saveBill(
+        s,
+        att ? { ...rest, evidenceId: att.evidenceId, evidenceName: att.name } : rest,
+        c.actor.displayName,
+      );
+    },
+  ),
+  deleteBill: def(obj({ date, purchaseIds: z.array(id).min(1).max(200) }), (s, p, c) =>
+    D.deleteBill(s, p, c.actor.displayName),
   ),
   deletePurchase: def(obj({ date, purchaseId: id }), (s, p, c) =>
     D.deletePurchase(s, p, c.actor.displayName),
@@ -115,7 +139,7 @@ export const actions = {
   createRequest: def(
     obj({
       ...requestFields,
-      purchaseRef: obj({ round: date, purchaseId: id }).optional(),
+      purchaseRef: obj({ round: date, purchaseId: id, purchaseIds: z.array(id).min(1).max(200).optional() }).optional(),
     }),
     (s, p, c) => D.createRequest(s, p, c.actor.displayName),
   ),

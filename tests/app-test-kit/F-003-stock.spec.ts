@@ -24,6 +24,25 @@ async function scanPhoto(page: Page, file: Parameters<ReturnType<Page['getByLabe
   await page.getByRole('dialog', { name: 'ภาพบิล' }).getByRole('button', { name: /^อ่านบิล/ }).click();
 }
 
+/** Lines of the bill shown on the right of "บิลในรอบนี้". */
+const billLines = (page: Page) => page.getByRole('list', { name: 'รายการในบิล' }).getByRole('listitem');
+
+/** Select a bill in the bill list by its printed number. */
+async function openBill(page: Page, no: string) {
+  await page.getByRole('list', { name: 'บิลทั้งหมด' }).getByRole('button', { name: new RegExp(`^${no}`) }).click();
+  await expect(page.getByRole('region', { name: `บิล ${no}` })).toBeVisible();
+}
+
+/** Product names in the "เพิ่มบิล" picker (plan products first). */
+async function productNames(page: Page): Promise<string[]> {
+  await page.getByRole('button', { name: 'เพิ่มบิล' }).click();
+  const form = page.getByRole('dialog', { name: 'เพิ่มบิล' });
+  const names = (await form.getByLabel('สินค้า #1').locator('option').allTextContents()).map((t) => t.split(' · ')[0]!.trim());
+  await page.keyboard.press('Escape');
+  await expect(form).toBeHidden();
+  return names;
+}
+
 async function importPos(page: Page, file = POS_FILE) {
   await page.locator('input[type=file]').setInputFiles(file);
   await expect(page.getByRole('button', { name: 'ยืนยันรับยอด' })).toBeVisible();
@@ -51,14 +70,16 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
 
     await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
     await toast(page, 'ยืนยันแผนซื้อแล้ว');
-    await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
-    await page.getByLabel(/^จำนวนซื้อจริง/).fill('3');
-    await page.getByLabel('ยอดเงินในบิล (บาท)').fill('150');
-    await page.getByLabel('แนบหลักฐาน').setInputFiles(BILL);
-    await evidence(page, 'กรอกของที่ซื้อจริง 3 หน่วย ยอดบิล 150 บาท แนบรูปบิลแล้ว ก่อนยืนยัน');
-    await page.getByRole('button', { name: 'ยืนยันข้อมูลบิล' }).click();
-    await expect(page.getByText('ของที่ซื้อจริง')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'เปิดบิล' })).toHaveCount(1);
+    await page.getByRole('button', { name: 'เพิ่มบิล' }).click();
+    const form = page.getByRole('dialog', { name: 'เพิ่มบิล' });
+    await form.getByLabel(/^จำนวน/).fill('3');
+    await form.getByLabel('ยอดเงิน (บาท)').fill('150');
+    await form.getByLabel('แนบหลักฐาน').setInputFiles(BILL);
+    await evidence(page, 'กรอกบิล 1 รายการ 3 หน่วย ยอด 150 บาท แนบรูปบิลแล้ว ก่อนยืนยัน');
+    await form.getByRole('button', { name: 'ยืนยันข้อมูลบิล' }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'บิลทั้งหมด (1)' })).toBeVisible();
+    await expect(billLines(page)).toHaveCount(1);
 
     await page.getByRole('button', { name: 'ตรวจยอดเปิดร้าน' }).click();
     await page.getByRole('button', { name: 'บันทึกยอดเปิดร้าน' }).click();
@@ -88,16 +109,13 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await importPos(page);
     await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
     await toast(page, 'ยืนยันแผนซื้อแล้ว');
-    await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
-    const names = (await page.locator('#pu-product option').allTextContents()).map((t) => t.split(' · ')[0]!.trim());
-    await page.keyboard.press('Escape');
+    const names = await productNames(page);
     const [n1, n2] = names;
     const bill = { vendorName: 'ร้านเส้นตัวอย่าง', receiptNo: '0001', total: 107, lines: [
       { name: n1, qty: 2, amount: 90 }, { name: n2, qty: 1, amount: 47 }, { name: 'ส่วนลด X', qty: 1, amount: -30 },
     ] };
     await page.route('**/api/bill-scan', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill, pages: 1 }) }));
-    const rows = page.getByRole('row').filter({ hasText: 'เปิดบิล' });
-    const before = await rows.count();
+    const rows = billLines(page);
 
     await scanPhoto(page);
     const dlg = page.getByRole('dialog', { name: 'ตรวจข้อมูลที่อ่านจากบิล' });
@@ -108,9 +126,10 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await evidence(page, 'สแกนบิลแล้วเห็นรายการ 2 อย่างและส่วนลด หักจากรายการที่ 2 ยอดรวม 107.00 บาท');
     await dlg.getByRole('button', { name: /^ยืนยันบิลนี้/ }).click();
     await expect(dlg).toBeHidden();
-    await expect(rows).toHaveCount(before + 2);
-    await expect(rows.filter({ hasText: '90.00 บาท' })).toHaveCount(1);
-    await expect(rows.filter({ hasText: '17.00 บาท' })).toHaveCount(1);
+    await openBill(page, '0001');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: '90.00' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: '17.00' })).toHaveCount(1);
 
     await scanPhoto(page);
     await expect(dlg).toBeVisible();
@@ -118,7 +137,8 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await dlg.getByRole('button', { name: /^ยืนยันบิลนี้/ }).click();
     await expect(dlg).toContainText('บิลนี้บันทึกในรอบนี้ไปแล้ว');
     await page.getByRole('button', { name: 'ยกเลิก' }).click();
-    await expect(rows).toHaveCount(before + 2);
+    await expect(page.getByRole('heading', { name: 'บิลทั้งหมด (1)' })).toBeVisible();
+    await expect(rows).toHaveCount(2);
     await evidence(page, 'สแกนบิลใบเดิมซ้ำ เห็นข้อความ บิลนี้บันทึกในรอบนี้ไปแล้ว และจำนวนรายการไม่เพิ่ม');
   });
 
@@ -162,9 +182,7 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     await importPos(page);
     await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
     await toast(page, 'ยืนยันแผนซื้อแล้ว');
-    await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
-    const names = (await page.locator('#pu-product option').allTextContents()).map((t) => t.split(' · ')[0]!.trim());
-    await page.keyboard.press('Escape');
+    const names = await productNames(page);
     const [n1, n2] = names;
     // top: no printed total (total = its own sum); bottom: repeats n2 at the seam and prints the bill total
     const top = { vendorName: 'ร้านเส้นตัวอย่าง', receiptNo: '0002', total: 137, lines: [{ name: n1, qty: 2, amount: 90 }, { name: n2, qty: 1, amount: 47 }] };
@@ -174,8 +192,7 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ bill: isTop ? top : bottom, pages: 1 }) });
     });
     const png = (name: string) => ({ name, mimeType: 'image/png', buffer: fs.readFileSync(BILL) });
-    const rows = page.getByRole('row').filter({ hasText: 'เปิดบิล' });
-    const before = await rows.count();
+    const rows = billLines(page);
 
     await page.getByLabel('รูปบิล').setInputFiles(png('top.png'));
     const photos = page.getByRole('dialog', { name: 'ภาพบิล' });
@@ -206,9 +223,10 @@ test.describe('J-004 ทำรอบเติมสต็อกครบ: รั
     const body = (await upload).postDataJSON();
     expect([body.type, body.name]).toEqual(['image/jpeg', 'bill-2-photos.jpg']);
     await expect(dlg).toBeHidden();
-    await expect(rows).toHaveCount(before + 2);
-    await expect(rows.filter({ hasText: '90.00 บาท' })).toHaveCount(1);
-    await expect(rows.filter({ hasText: '17.00 บาท' })).toHaveCount(1);
+    await openBill(page, '0002');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: '90.00' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: '17.00' })).toHaveCount(1);
     await evidence(page, 'บันทึกบิลสองภาพเป็น 2 รายการ (90.00 และ 17.00 บาท) หลักฐานเป็นภาพรวมภาพเดียว');
   });
 

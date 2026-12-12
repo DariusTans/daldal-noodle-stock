@@ -1,4 +1,5 @@
-import type { Override, Product, Purchase, Round, ShopState } from './types.js';
+import type { FundId, Override, Product, Purchase, Round, ShopState } from './types.js';
+import { spendFund } from './funds.js';
 import { fail, formatBaht, mutation, roundQty } from './util.js';
 import { nowIso, uid } from './runtime.js';
 
@@ -227,24 +228,168 @@ export const toggleCheck = mutation<{ date: string; productId: string; checked: 
   return put(s, { ...r, checks });
 });
 
-interface PurchaseInput { date: string; id?: string; productId: string; vendorId: string; qty: number; amount: number;
-  evidenceId?: string | null; evidenceName?: string | null }
+interface LineInput { productId: string; qty: number; amount: number }
+interface PurchaseInput extends LineInput { date: string; id?: string; vendorId: string;
+  evidenceId?: string | null; evidenceName?: string | null;
+  /** Fund that pays for this line now; null = not paid yet; omitted = keep what the line had. */
+  fundId?: FundId | null }
+
+function checkLine(s: ShopState, l: LineInput): void {
+  if (!s.products.some((p) => p.id === l.productId)) fail('ไม่พบสินค้า');
+  if (!(l.qty > 0)) fail('จำนวนซื้อต้องมากกว่า 0');
+  if (!Number.isInteger(l.amount) || l.amount < 0) fail('ยอดซื้อไม่ถูกต้อง');
+}
+const productName = (s: ShopState, id: string) => s.products.find((p) => p.id === id)?.name ?? id;
+const vendorName = (s: ShopState, id: string) => s.vendors.find((v) => v.id === id)?.name ?? id;
+
+interface BillLineInput extends LineInput {
+  /** An existing line of the bill being edited (keeps its payment request). */
+  id?: string;
+}
+interface BillInput {
+  date: string; vendorId: string; fundId: FundId | null; lines: BillLineInput[];
+  /** Number printed on the bill. */
+  billNo?: string | null;
+  /** Editing: every line the bill has now. The bill becomes exactly `lines`. */
+  replaces?: string[];
+  /** undefined = keep the bill's evidence. */
+  evidenceId?: string | null; evidenceName?: string | null;
+}
+
+const sameLine = (a: Purchase, b: Purchase) => a.productId === b.productId && a.qty === b.qty && a.amount === b.amount;
+
+/**
+ * Turn the lines `old` of one bill into `next` (empty = delete the bill): keep its payment
+ * requests in step and move the money each fund paid. `label` names the bill in the fund log.
+ */
+function rebill(s: ShopState, date: string, old: Purchase[], next: Purchase[], actor: string, label: string, removing: boolean): ShopState {
+  let out = s;
+  // payment requests: a paid one freezes its lines, an open one follows the new total
+  for (const qid of new Set(old.map((o) => o.requestId).filter((x): x is string => !!x))) {
+    const q = s.requests.find((x) => x.id === qid);
+    if (!q) continue;
+    const was = old.filter((o) => o.requestId === qid);
+    const now = next.filter((n) => n.requestId === qid);
+    const amount = now.reduce((n, l) => n + l.amount, 0);
+    const changed = was.length !== now.length || was.some((w) => { const n = now.find((x) => x.id === w.id); return !n || !sameLine(w, n); });
+    if (q.status === 'paid') {
+      if (changed) fail(removing ? 'ลบไม่ได้: คำขอจ่ายของบิลนี้จ่ายแล้ว' : `แก้ไม่ได้: คำขอจ่าย ${q.code} ของบิลนี้จ่ายแล้ว`);
+      continue;
+    }
+    if (now.length === 0) {
+      if (q.status !== 'returned') fail(`ลบบิลไม่ได้ มีคำขอจ่าย ${q.code} ที่ยังไม่ปิด ส่งกลับแก้ไขก่อน`);
+      out = { ...out, requests: out.requests.map((x) => (x.id === q.id
+        ? { ...x, purchaseRef: null, events: [...x.events, { at: nowIso(), by: actor, action: 'ยกเลิกการผูกบิลซื้อ (ลบบิล)', note: '' }] } : x)) };
+      continue;
+    }
+    if (amount <= 0) fail('ยอดบิลต้องมากกว่า 0 เพราะมีคำขอจ่ายอยู่');
+    const ref = q.purchaseRef && { ...q.purchaseRef, purchaseId: now[0]!.id, ...(q.purchaseRef.purchaseIds ? { purchaseIds: now.map((n) => n.id) } : {}) };
+    const events = amount === q.amount ? q.events
+      : [...q.events, { at: nowIso(), by: actor, action: `แก้ยอดตามบิล ${formatBaht(q.amount)} → ${formatBaht(amount)} บาท`, note: '' }];
+    out = { ...out, requests: out.requests.map((x) => (x.id === q.id ? { ...x, amount, purchaseRef: ref, events } : x)) };
+  }
+  // funds: what each fund paid before against what it pays now
+  const paid = (ls: Purchase[]) => {
+    const m = new Map<FundId, number>();
+    for (const l of ls) if (l.paidFund) m.set(l.paidFund, (m.get(l.paidFund) ?? 0) + l.amount);
+    return m;
+  };
+  const before = paid(old);
+  const after = paid(next);
+  const ref = { round: date, purchaseIds: [...new Set([...next, ...old].map((l) => l.id))] };
+  for (const fund of new Set([...before.keys(), ...after.keys()])) {
+    const b = before.get(fund) ?? 0;
+    const a = after.get(fund) ?? 0;
+    if (a === b) continue;
+    const reason = b === 0 ? `จ่ายบิล ${label}`
+      : a === 0 ? `คืนเงิน (${removing ? 'ลบบิล' : 'เปลี่ยนการจ่าย'}) ${label}`
+      : `แก้ยอดบิล ${label} ${formatBaht(b)} → ${formatBaht(a)} บาท`;
+    out = spendFund(out, fund, a - b, reason, actor, ref);
+  }
+  return out;
+}
+
+/**
+ * Record one bill, or replace the lines of one (`replaces`): every line at once, and when
+ * `fundId` is set the bill total comes out of that fund as a logged change linked to the lines.
+ * Any bad line saves nothing.
+ */
+export const saveBill = mutation<BillInput, string>((s, i, actor) => {
+  const r = getRound(s, i.date);
+  if (!s.vendors.some((v) => v.id === i.vendorId)) fail('ไม่พบผู้ขาย');
+  if (i.lines.length === 0) fail('บิลต้องมีอย่างน้อย 1 รายการ');
+  for (const l of i.lines) checkLine(s, l);
+  const old = (i.replaces ?? []).map((id) => r.purchases.find((x) => x.id === id) ?? fail('ไม่พบรายการซื้อ'));
+  for (const l of i.lines) if (l.id && !old.some((o) => o.id === l.id)) fail('ไม่พบรายการซื้อ');
+  const requests = [...new Set(old.map((o) => o.requestId).filter(Boolean))];
+  if (i.fundId && requests.length) fail('บิลนี้มีคำขอจ่ายแล้ว จ่ายผ่านคำขอจ่ายแทน');
+  // a bill paid through one request: lines added to it are paid by that request too
+  const shared = requests.length === 1 && old.every((o) => o.requestId === requests[0]) ? requests[0]! : null;
+  const billId = old.find((o) => o.billId)?.billId ?? uid('bl', 7);
+  const billNo = i.billNo === undefined ? (old.find((o) => o.billNo)?.billNo ?? null) : (i.billNo?.trim() || null);
+  const evidenceId = i.evidenceId === undefined ? (old[0]?.evidenceId ?? null) : i.evidenceId;
+  const evidenceName = i.evidenceId === undefined ? (old[0]?.evidenceName ?? null) : (i.evidenceName ?? null);
+  const at = nowIso();
+  const next: Purchase[] = i.lines.map((l) => {
+    const o = l.id ? old.find((x) => x.id === l.id) : undefined;
+    return {
+      id: o?.id ?? uid('pu', 7), productId: l.productId, vendorId: i.vendorId, qty: roundQty(l.qty), amount: l.amount,
+      evidenceId, evidenceName, requestId: o ? o.requestId : shared, at: o?.at ?? at, by: actor, billId, billNo,
+      ...(i.fundId ? { paidFund: i.fundId } : {}),
+    };
+  });
+  const oldIds = new Set(old.map((o) => o.id));
+  const at0 = r.purchases.findIndex((x) => oldIds.has(x.id));
+  const rest = r.purchases.filter((x) => !oldIds.has(x.id));
+  const purchases = at0 < 0 ? [...rest, ...next]
+    : [...r.purchases.slice(0, at0).filter((x) => !oldIds.has(x.id)), ...next, ...r.purchases.slice(at0).filter((x) => !oldIds.has(x.id))];
+  const label = old.length ? vendorName(s, i.vendorId) : `${vendorName(s, i.vendorId)} · ${next.length} รายการ`;
+  return rebill(put(s, stale({ ...r, purchases })), r.date, old, next, actor, label, false);
+});
+
+/** Delete every line of one bill, giving back what a fund paid for it. */
+export const deleteBill = mutation<{ date: string; purchaseIds: string[] }, string>((s, { date, purchaseIds }, actor) => {
+  const r = getRound(s, date);
+  if (purchaseIds.length === 0) fail('ไม่พบรายการซื้อ');
+  const old = purchaseIds.map((id) => r.purchases.find((x) => x.id === id) ?? fail('ไม่พบรายการซื้อ'));
+  const ids = new Set(purchaseIds);
+  const next = put(s, stale({ ...r, purchases: r.purchases.filter((x) => !ids.has(x.id)) }));
+  return rebill(next, date, old, [], actor, vendorName(s, old[0]!.vendorId), true);
+});
+
+/** Move money for one line whose payment changed from `before` to `after` (fund + amount). */
+function repay(s: ShopState, date: string, pu: Purchase, before: { fund: FundId | null; amount: number },
+  after: { fund: FundId | null; amount: number }, actor: string): ShopState {
+  const bill = { round: date, purchaseIds: [pu.id] };
+  const name = productName(s, pu.productId);
+  if (before.fund && before.fund === after.fund) {
+    const delta = after.amount - before.amount;
+    return delta === 0 ? s
+      : spendFund(s, before.fund, delta, `แก้ยอดบิล ${name} ${formatBaht(before.amount)} → ${formatBaht(after.amount)} บาท`, actor, bill);
+  }
+  let next = s;
+  if (before.fund) next = spendFund(next, before.fund, -before.amount, `คืนเงิน (เปลี่ยนการจ่าย) ${name}`, actor, bill);
+  if (after.fund) next = spendFund(next, after.fund, after.amount, `จ่ายบิล ${vendorName(s, pu.vendorId)} · ${name}`, actor, bill);
+  return next;
+}
 
 export const savePurchase = mutation<PurchaseInput, string>((s, i, actor) => {
   const r = getRound(s, i.date);
-  if (!s.products.some((p) => p.id === i.productId)) fail('ไม่พบสินค้า');
+  checkLine(s, i);
   if (!s.vendors.some((v) => v.id === i.vendorId)) fail('ไม่พบผู้ขาย');
-  if (!(i.qty > 0)) fail('จำนวนซื้อต้องมากกว่า 0');
-  if (!Number.isInteger(i.amount) || i.amount < 0) fail('ยอดซื้อไม่ถูกต้อง');
   const existing = i.id ? r.purchases.find((x) => x.id === i.id) : undefined;
   if (i.id && !existing) fail('ไม่พบรายการซื้อ');
+  const fund = i.fundId === undefined ? (existing?.paidFund ?? null) : i.fundId;
+  if (fund && existing?.requestId) fail('รายการนี้มีคำขอจ่ายแล้ว จ่ายผ่านคำขอจ่ายแทน');
   const pu: Purchase = {
     id: existing?.id ?? uid('pu', 7), productId: i.productId, vendorId: i.vendorId, qty: roundQty(i.qty), amount: i.amount,
     evidenceId: i.evidenceId ?? existing?.evidenceId ?? null, evidenceName: i.evidenceName ?? existing?.evidenceName ?? null,
     requestId: existing?.requestId ?? null, at: nowIso(), by: actor,
+    ...(fund ? { paidFund: fund } : {}),
   };
   const purchases = existing ? r.purchases.map((x) => (x.id === pu.id ? pu : x)) : [...r.purchases, pu];
   let next = put(s, stale({ ...r, purchases }));
+  next = repay(next, r.date, pu, { fund: existing?.paidFund ?? null, amount: existing?.amount ?? 0 }, { fund, amount: pu.amount }, actor);
   const q = existing?.requestId ? s.requests.find((x) => x.id === existing.requestId) : undefined;
   if (q && existing) {
     const changed = existing.amount !== pu.amount || existing.productId !== pu.productId || existing.qty !== pu.qty;
@@ -268,6 +413,9 @@ export const deletePurchase = mutation<{ date: string; purchaseId: string }, str
   const q = pu.requestId ? s.requests.find((x) => x.id === pu.requestId) : undefined;
   if (q && (q.status === 'review' || q.status === 'due')) fail(`ลบบิลไม่ได้ มีคำขอจ่าย ${q.code} ที่ยังไม่ปิด ส่งกลับแก้ไขก่อน`);
   let next = put(s, stale({ ...r, purchases: r.purchases.filter((x) => x.id !== purchaseId) }));
+  if (pu.paidFund)
+    next = spendFund(next, pu.paidFund, -pu.amount, `คืนเงิน (ลบบิล) ${productName(s, pu.productId)}`, actor,
+      { round: r.date, purchaseIds: [pu.id] });
   if (q && q.status === 'returned')
     next = { ...next, requests: next.requests.map((x) => (x.id === q.id
       ? { ...x, purchaseRef: null, events: [...x.events, { at: nowIso(), by: actor, action: 'ยกเลิกการผูกบิลซื้อ (ลบบิล)', note: '' }] } : x)) };

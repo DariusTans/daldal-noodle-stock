@@ -12,7 +12,7 @@ import { shrinkImage } from '@/app/lib/shrinkImage';
 import { stitchImages } from '@/app/lib/stitchImages';
 import { cn, SHEET_DIALOG } from '@/app/lib/utils';
 import { useAction, useBackend, useShop } from '../../state';
-import { ErrorText, NativeSelect } from './common';
+import { DEFAULT_FUND, ErrorText, FundSelect, NativeSelect, type FundChoice } from './common';
 import { foldDiscounts, matchByName, mergeScannedBills } from './billReader';
 import { ScanBillPhotos } from './ScanBillPhotos';
 import { addBillPhoto, applyReads, replaceBillPhoto, type BillPhoto } from './billPhotos';
@@ -40,11 +40,11 @@ interface Line {
 interface Draft {
   /** The original photos, top of the bill first, stored as evidence (OCR got shrunk copies). */
   photos: { file: File; preview: string }[];
-  /** Set once some lines of this bill were saved, so a retry is not taken for a duplicate bill. */
-  evidenceId?: string;
   /** The photos joined into one image, kept so a retry uploads the same bytes (same evidence id). */
   evidenceFile?: File;
   vendorId: string;
+  /** Fund that pays this bill now; '' = not paid yet. */
+  fundId: FundChoice;
   /** Shop name as read from the bill, shown when it matched no vendor. */
   vendorRead: string;
   receiptNo: string;
@@ -181,6 +181,7 @@ export function ScanBill({ round }: { round: Round }) {
       setDraft({
         photos: read.map(({ file, preview }) => ({ file, preview })),
         vendorId: v?.id ?? '',
+        fundId: DEFAULT_FUND,
         vendorRead: bill.vendorName,
         receiptNo: bill.receiptNo,
         total: String(bill.total),
@@ -224,6 +225,29 @@ export function ScanBill({ round }: { round: Round }) {
   const unmatched = draft?.lines.filter((l) => !l.discount && !l.productId).length ?? 0;
   /** What a line is called in messages and in the "หักจากรายการ" list. */
   const lineLabel = (l: Line) => products.find((p) => p.id === l.productId)?.name || l.printed || 'รายการที่เพิ่มเอง';
+
+  /** Everything that must hold before the bill can be saved: the reason it can't yet, or the discounts folded into the lines. */
+  const check = (d: Draft): { error: string } | { folded: { ok: true; amounts: Record<string, number> } } => {
+    if (!d.vendorId) return { error: 'เลือกร้านที่ซื้อก่อน' };
+    if (itemCount === 0) return { error: 'บิลนี้ยังไม่มีรายการ' };
+    if (unmatched) return { error: `มี ${unmatched} รายการที่ยังไม่ได้เลือกสินค้า เลือกให้ตรงหรือลบออกก่อน` };
+    const bad = d.lines.findIndex((l) => !l.discount && (!(Number(l.qty) > 0) || l.amount === '' || !(Number(l.amount) >= 0)));
+    if (bad >= 0) return { error: `ตรวจจำนวนและยอดของรายการที่ ${bad + 1} อีกครั้ง` };
+    const badDiscount = d.lines.findIndex((l) => l.discount && (l.amount === '' || !Number.isFinite(Number(l.amount))));
+    if (badDiscount >= 0) return { error: `ตรวจยอดส่วนลดของรายการที่ ${badDiscount + 1} อีกครั้ง` };
+    const folded = foldDiscounts(d.lines.map((l) => ({
+      key: l.key,
+      label: lineLabel(l),
+      // a discount typed without the minus still subtracts
+      amount: l.discount ? -Math.abs(Number(l.amount)) : Number(l.amount),
+      discountFor: l.discount ? l.discountFor : null,
+    })));
+    if (!folded.ok) return { error: folded.error };
+    return { folded };
+  };
+  const checked = draft ? check(draft) : null;
+  /** Why confirm is disabled right now, if it is. */
+  const blocker = checked && 'error' in checked ? checked.error : null;
   const multi = (draft?.photos.length ?? 0) > 1;
   /** "หักจากรายการ" choice: says which photo the line is on when the bill has several. */
   const optionLabel = (x: Line, j: number) =>
@@ -274,21 +298,10 @@ export function ScanBill({ round }: { round: Round }) {
   const confirm = async () => {
     if (!draft) return;
     setError(null);
-    if (!draft.vendorId) return setError('เลือกร้านที่ซื้อ');
-    if (itemCount === 0) return setError('บิลนี้ยังไม่มีรายการ');
-    if (unmatched) return setError(`มี ${unmatched} รายการที่ยังไม่ได้เลือกสินค้า เลือกให้ตรงหรือลบออกก่อน`);
-    const bad = draft.lines.findIndex((l) => !l.discount && (!(Number(l.qty) > 0) || l.amount === '' || !(Number(l.amount) >= 0)));
-    if (bad >= 0) return setError(`ตรวจจำนวนและยอดของรายการที่ ${bad + 1} อีกครั้ง`);
-    const badDiscount = draft.lines.findIndex((l) => l.discount && (l.amount === '' || !Number.isFinite(Number(l.amount))));
-    if (badDiscount >= 0) return setError(`ตรวจยอดส่วนลดของรายการที่ ${badDiscount + 1} อีกครั้ง`);
-    const folded = foldDiscounts(draft.lines.map((l) => ({
-      key: l.key,
-      label: lineLabel(l),
-      // a discount typed without the minus still subtracts
-      amount: l.discount ? -Math.abs(Number(l.amount)) : Number(l.amount),
-      discountFor: l.discount ? l.discountFor : null,
-    })));
-    if (!folded.ok) return setError(folded.error);
+    // the button is disabled while this fails; checked again in case of a stale click
+    const c = check(draft);
+    if ('error' in c) return setError(c.error);
+    const { folded } = c;
     setBusy(true);
     try {
       let file = draft.photos[0]!.file;
@@ -299,30 +312,17 @@ export function ScanBill({ round }: { round: Round }) {
       }
       const evidenceId = await api.uploadEvidence(shopId, file);
       // the server dedupes evidence by content: same photo → same id
-      if (evidenceId !== draft.evidenceId && round.purchases.some((p) => p.evidenceId === evidenceId))
+      if (round.purchases.some((p) => p.evidenceId === evidenceId))
         return setError('บิลนี้บันทึกในรอบนี้ไปแล้ว');
       const lines = draft.lines.filter((l) => !l.discount);
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i]!;
-        const last = i === lines.length - 1;
-        const ok = await act.run(
-          'savePurchase',
-          { date: round.date, productId: l.productId, vendorId: draft.vendorId, qty: Number(l.qty),
-            amount: toSatang(folded.amounts[l.key]!), evidenceId },
-          last ? `บันทึกบิลแล้ว ${lines.length} รายการ` : undefined,
-        );
-        if (!ok) {
-          // drop what was saved (and the discounts already folded into it) so a retry does not add it twice
-          const saved = new Set(lines.slice(0, i).map((x) => x.key));
-          setDraft((d) => d && {
-            ...d,
-            evidenceId,
-            lines: d.lines.filter((x) => !saved.has(x.key) && !(x.discountFor && saved.has(x.discountFor))),
-          });
-          setError(`บันทึกแล้ว ${i} จาก ${lines.length} รายการ ที่เหลือยังไม่ได้บันทึก`);
-          return;
-        }
-      }
+      // one action: every line, and the fund payment, are saved together or not at all
+      const ok = await act.run(
+        'saveBill',
+        { date: round.date, vendorId: draft.vendorId, fundId: draft.fundId || null, billNo: draft.receiptNo.trim() || null, evidenceId,
+          lines: lines.map((l) => ({ productId: l.productId, qty: Number(l.qty), amount: toSatang(folded.amounts[l.key]!) })) },
+        `บันทึกบิลแล้ว ${lines.length} รายการ`,
+      );
+      if (!ok) return; // nothing was saved: fix and press again
       revoke(draft.photos);
       setDraft(null);
     } catch (e) {
@@ -413,6 +413,10 @@ export function ScanBill({ round }: { round: Round }) {
                     {!draft.vendorId && draft.vendorRead && (
                       <p className="text-xs text-attention-text">บนบิลเขียนว่า “{draft.vendorRead}” ไม่พบในรายชื่อร้าน เลือกเอง</p>
                     )}
+                  </div>
+                  <div className="col-span-2">
+                    <FundSelect id="sb-fund" className={FIELD} value={draft.fundId} amount={toSatang(sum)}
+                      onChange={(fundId) => setDraft({ ...draft, fundId })} />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="sb-no">เลขที่บิล</Label>
@@ -542,9 +546,19 @@ export function ScanBill({ round }: { round: Round }) {
                   </p>
                 )}
                 <ErrorText text={error ?? act.error} />
+                {blocker && (
+                  <p id="sb-blocker" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <TriangleAlertIcon className="size-3.5 shrink-0" /> {blocker}
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <Button variant="outline" className="hidden h-12 sm:inline-flex" onClick={close} disabled={busy}>ยกเลิก</Button>
-                  <Button className="h-12 flex-1 text-base" onClick={confirm} disabled={busy || act.pending}>
+                  <Button
+                    className="h-12 flex-1 text-base"
+                    onClick={confirm}
+                    disabled={busy || act.pending || !!blocker}
+                    aria-describedby={blocker ? 'sb-blocker' : undefined}
+                  >
                     {busy ? <><Loader2Icon className="animate-spin" /> กำลังบันทึก…</> : `ยืนยันบิลนี้ (${itemCount} รายการ)`}
                   </Button>
                 </div>

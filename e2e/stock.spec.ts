@@ -30,13 +30,17 @@ test('restock round: create → POS → plan → purchase → opening → export
 
   await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
   await expect(page.getByRole('button', { name: 'ตรวจยอดเปิดร้าน' })).toBeDisabled();
-  await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
-  await page.getByLabel('จำนวนซื้อจริง').fill('3');
-  await page.getByLabel('ยอดเงินในบิล (บาท)').fill('150');
-  await page.getByLabel('แนบหลักฐาน').setInputFiles('e2e/fixtures/bill.png');
-  await page.getByRole('button', { name: 'ยืนยันข้อมูลบิล' }).click();
-  await expect(page.getByText('ของที่ซื้อจริง')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'เปิดบิล' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'เพิ่มบิล' }).click();
+  const form = page.getByRole('dialog', { name: 'เพิ่มบิล' });
+  await expect(form.getByRole('button', { name: 'ยืนยันข้อมูลบิล' })).toBeDisabled();
+  await form.getByLabel(/^จำนวน/).fill('3');
+  await form.getByLabel('ยอดเงิน (บาท)').fill('150');
+  await form.getByLabel('แนบหลักฐาน').setInputFiles('e2e/fixtures/bill.png');
+  await form.getByRole('button', { name: 'ยืนยันข้อมูลบิล' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'บิลทั้งหมด (1)' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'รายการในบิล' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'กระทบยอดรายสินค้า' })).toBeVisible();
 
   await page.getByRole('button', { name: 'ตรวจยอดเปิดร้าน' }).click();
   await page.getByRole('button', { name: 'ปรับยอด' }).first().click();

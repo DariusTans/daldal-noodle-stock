@@ -8,7 +8,7 @@ import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
 import { Panel } from '../../components/Panel';
-import { fmtDateTime, moneyInput } from '../../lib/format';
+import { fmtDate, fmtDateTime, moneyInput } from '../../lib/format';
 import { useAction, useShop } from '../../state';
 import { ErrorText } from '../stock/common';
 import { MoneyHeader } from './MoneyTabs';
@@ -99,6 +99,14 @@ export function Funds() {
                         <>
                           {' · '}
                           <Link className="text-primary-text hover:underline" to={`/s/${shopId}/money/requests/${h.requestId}`}>ดูคำขอ</Link>
+                        </>
+                      )}
+                      {h.bill && (
+                        <>
+                          {' · '}
+                          <Link className="text-primary-text hover:underline" to={`/s/${shopId}/stock/${h.bill.round}`}>
+                            ดูบิล (รอบ {fmtDate(h.bill.round)})
+                          </Link>
                         </>
                       )}
                     </div>

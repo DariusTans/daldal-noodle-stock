@@ -18,12 +18,16 @@ test('full journey: overview → round → purchase → export → request → p
   await expect(check).toBeChecked();
 
   await page.getByRole('button', { name: 'ไปบันทึกของซื้อ' }).click();
-  await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
-  await page.getByLabel('จำนวนซื้อจริง').fill('3');
-  await page.getByLabel('ยอดเงินในบิล (บาท)').fill('150');
-  await page.getByLabel('แนบหลักฐาน').setInputFiles('e2e/fixtures/bill.png');
-  await page.getByRole('button', { name: 'ยืนยันข้อมูลบิล' }).click();
-  await expect(page.getByText('ของที่ซื้อจริง')).toBeVisible();
+  await page.getByRole('button', { name: 'เพิ่มบิล' }).click();
+  const form = page.getByRole('dialog', { name: 'เพิ่มบิล' });
+  await form.getByLabel(/^จำนวน/).fill('3');
+  await form.getByLabel('ยอดเงิน (บาท)').fill('150');
+  // this journey pays the bill through a payment request, not from a fund at save time
+  await form.getByLabel('จ่ายจากกองเงิน').selectOption('');
+  await form.getByLabel('แนบหลักฐาน').setInputFiles('e2e/fixtures/bill.png');
+  await form.getByRole('button', { name: 'ยืนยันข้อมูลบิล' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'บิลทั้งหมด (1)' })).toBeVisible();
 
   await page.getByRole('button', { name: 'ตรวจยอดเปิดร้าน' }).click();
   await page.getByRole('button', { name: 'บันทึกยอดเปิดร้าน' }).click();
@@ -40,7 +44,7 @@ test('full journey: overview → round → purchase → export → request → p
   // request from the bill
   await page.getByRole('row').filter({ hasText: 'ส่งออกแล้ว' }).first().getByRole('button', { name: 'ดูรายละเอียด' }).click();
   await page.getByRole('tab', { name: '2 บันทึกของซื้อ' }).click();
-  await page.getByRole('button', { name: 'เปิดบิล' }).first().click();
+  // the first bill is selected already; its request covers the whole bill
   await page.getByRole('button', { name: 'สร้างคำขอจ่าย' }).click();
   const baht = Number(await page.getByLabel('จำนวนเงิน (บาท)').inputValue());
   const title = await page.getByLabel('รายการที่จะจ่าย').inputValue();
