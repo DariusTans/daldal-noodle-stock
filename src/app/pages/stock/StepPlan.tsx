@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckIcon, ChevronRightIcon, FileText, RouteIcon, SearchIcon, TriangleAlertIcon, Upload } from 'lucide-react';
 import {
   DomainError, lastBills, orderStops, parsePosExport, planProgress, planQty, plannedVendor, previousDay, recommended, roundStops, stockLevel,
-  type PosParsed, type Product, type Round, type StockLevel, type VendorSource,
+  type PosParsed, type Product, type Round, type VendorSource,
 } from '@/domain';
 import { cn } from '@/app/lib/utils';
 import { Button } from '@/app/components/ui/button';
@@ -22,15 +22,8 @@ import { fmtDate, fmtQty } from '../../lib/format';
 import { useAction, useShop } from '../../state';
 import { ErrorText, NativeSelect } from './common';
 import { readReturn, RouteSheet } from './RouteSheet';
+import { countLevels, LEVEL, LevelChips, useLevelFilter } from './StockLevel';
 
-/** Colour and word for each stock level; the word keeps it readable without colour. */
-const LEVEL: Record<StockLevel, { label: string; chip: string }> = {
-  out: { label: 'หมด', chip: 'bg-destructive text-white border-destructive' },
-  low: { label: 'น้อย', chip: 'bg-attention-wash text-attention-text border-attention-border' },
-  ok: { label: 'พอใช้', chip: 'bg-muted text-muted-foreground border-border' },
-  high: { label: 'เยอะ', chip: 'bg-plenty-wash text-plenty-text border-plenty-border' },
-};
-const LEVEL_ORDER: StockLevel[] = ['out', 'low', 'ok', 'high'];
 const SOURCE_TAG: Record<VendorSource, string> = { plan: 'แผนรอบนี้', bill: 'บิลล่าสุด', default: 'ประจำ' };
 const TAG = 'mt-0.5 inline-block rounded-full border px-1.5 text-[11px] leading-4';
 const unitOf = (p: Product) => p.posUnit || 'หน่วย POS';
@@ -59,9 +52,7 @@ export function StepPlan({ round, onNext, readOnly }: { round: Round; onNext: ()
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkVendor, setBulkVendor] = useState('');
   /** Stock levels picked in the summary chips; empty = show every level. */
-  const [levels, setLevels] = useState<StockLevel[]>([]);
-  const toggleLevel = (l: StockLevel) =>
-    setLevels((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
+  const levelFilter = useLevelFilter();
   const date = round.date;
   const posDay = fmtDate(previousDay(date));
 
@@ -80,7 +71,7 @@ export function StepPlan({ round, onNext, readOnly }: { round: Round; onNext: ()
   const q = query.trim().toLowerCase();
   const matches = ({ p, left }: Row) =>
     (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)) &&
-    (levels.length === 0 || levels.includes(stockLevel(p.goal, left)));
+    levelFilter.matches(stockLevel(p.goal, left));
 
   // store sections in shopping-route order, then "no store yet", then what needs no buying
   const groups = useMemo((): Group[] => {
@@ -107,11 +98,7 @@ export function StepPlan({ round, onNext, readOnly }: { round: Round; onNext: ()
   const bills = useMemo(() => lastBills(state), [state]);
   const progress = useMemo(() => planProgress(state, round), [state, round]);
 
-  const levelCount = useMemo(() => {
-    const n: Record<StockLevel, number> = { out: 0, low: 0, ok: 0, high: 0 };
-    for (const { p, left } of rows) n[stockLevel(p.goal, left)]++;
-    return n;
-  }, [rows]);
+  const levelCount = useMemo(() => countLevels(rows.map(({ p, left }) => stockLevel(p.goal, left))), [rows]);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -297,33 +284,7 @@ export function StepPlan({ round, onNext, readOnly }: { round: Round; onNext: ()
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex flex-wrap gap-2" role="group" aria-label="กรองตามของคงเหลือ">
-                  {LEVEL_ORDER.map((l) => {
-                    const on = levels.includes(l);
-                    const dim = levels.length > 0 && !on;
-                    return (
-                      <button
-                        key={l}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => toggleLevel(l)}
-                        className={cn(
-                          'inline-flex cursor-pointer items-baseline gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition',
-                          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
-                          LEVEL[l].chip,
-                          on && 'ring-2 ring-foreground/70 ring-offset-1',
-                          dim && 'opacity-45 hover:opacity-80',
-                        )}
-                      >
-                        {LEVEL[l].label}
-                        <span className="font-semibold tabular-nums">{levelCount[l]}</span>
-                      </button>
-                    );
-                  })}
-                  {levels.length > 0 && (
-                    <Button size="sm" variant="ghost" className="h-8" onClick={() => setLevels([])}>ล้างตัวกรอง</Button>
-                  )}
-                </div>
+                <LevelChips counts={levelCount} filter={levelFilter} label="กรองตามของคงเหลือ" />
                 <div className="relative ml-auto w-full sm:w-64">
                   <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                   <Input
@@ -338,7 +299,7 @@ export function StepPlan({ round, onNext, readOnly }: { round: Round; onNext: ()
               </div>
             </CardContent>
 
-            {shownGroups.length === 0 && <p className="px-5 pb-6 text-center text-sm text-muted-foreground">{levels.length > 0 && !q ? 'ไม่มีสินค้าในสถานะที่เลือก' : 'ไม่พบสินค้าที่ค้นหา'}</p>}
+            {shownGroups.length === 0 && <p className="px-5 pb-6 text-center text-sm text-muted-foreground">{levelFilter.levels.length > 0 && !q ? 'ไม่มีสินค้าในสถานะที่เลือก' : 'ไม่พบสินค้าที่ค้นหา'}</p>}
 
             {/* desktop table */}
             <div className="hidden overflow-x-auto sm:block">
