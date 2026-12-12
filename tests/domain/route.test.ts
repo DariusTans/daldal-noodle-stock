@@ -155,7 +155,7 @@ describe('roundStops', () => {
   });
 });
 
-describe('orderStops', () => {
+describe('TC-066 | orderStops', () => {
   const stop = (vendorId: string | null, geo: Geo | null): RoundStop => ({ vendorId, name: vendorId ?? 'none', geo, items: [] });
   it('located stops in trip order, then unlocated vendors, then the unassigned group', () => {
     const stops = [

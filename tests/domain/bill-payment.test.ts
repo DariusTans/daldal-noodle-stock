@@ -23,7 +23,7 @@ const bill = (fundId: 'working' | 'capital' | null) => (s: ShopState) =>
     lines: [{ productId: 'A', qty: 2, amount: 30_000 }, { productId: 'B', qty: 1, amount: 12_550 }],
   }, 'u');
 
-describe('saveBill', () => {
+describe('TC-061 | saveBill', () => {
   it('records every line and takes the bill total from the fund once, linked to the bill', () => {
     const s = bill('working')(base());
     const pus = s.rounds[D].purchases;
@@ -55,7 +55,7 @@ describe('saveBill', () => {
   });
 });
 
-describe('editing a bill paid from a fund', () => {
+describe('TC-062 | editing a bill paid from a fund', () => {
   const paid = () => bill('working')(base());
   const first = (s: ShopState) => s.rounds[D].purchases[0];
   const edit = (s: ShopState, patch: { amount?: number; fundId?: 'working' | 'capital' | null }) => {
@@ -101,7 +101,7 @@ describe('editing a bill paid from a fund', () => {
   });
 });
 
-describe('a bill is paid one way only', () => {
+describe('TC-063 | a bill is paid one way only', () => {
   it('no payment request for a line already paid from a fund', () => {
     const s = bill('working')(base());
     const pu = s.rounds[D].purchases[0];

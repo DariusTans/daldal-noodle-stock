@@ -185,7 +185,7 @@ for (const kind of ['pglite', 'memory'] as const)
       expect((await act(owner.token, 'setPlanVendor', { date: DATE, productIds: [p1], vendorId: 'nope' })).status).toBe(422);
     });
 
-    it('saveBill records the lines with verified evidence and pays from a fund in one change (capital: other tests own working)', async () => {
+    it('TC-065 | saveBill records the lines with verified evidence and pays from a fund in one change (capital: other tests own working)', async () => {
       const st = await state(owner.token);
       const [p1, p2] = st.state.rounds[DATE].posImport.rows.map((r: { productId: string }) => r.productId);
       const vendorId = st.state.vendors.at(-1).id;
@@ -210,7 +210,7 @@ for (const kind of ['pglite', 'memory'] as const)
       expect((await act(staff.token, 'saveBill', { date: DATE, vendorId, fundId: 'cash', lines: [{ productId: p1, qty: 1, amount: 1 }] })).status).toBe(400);
     });
 
-    it('saveBill edits a whole bill (number, lines, fund difference) and deleteBill refunds it (capital)', async () => {
+    it('TC-060 | saveBill edits a whole bill (number, lines, fund difference) and deleteBill refunds it (capital)', async () => {
       const st = await state(owner.token);
       const [p1, p2] = st.state.rounds[DATE].posImport.rows.map((r: { productId: string }) => r.productId);
       const vendorId = st.state.vendors.at(-1).id;

@@ -26,7 +26,7 @@ const two = (s: ShopState, fundId: 'working' | null = 'working') => saveBill(s, 
   lines: [{ productId: 'A', qty: 2, amount: 30_000 }, { productId: 'B', qty: 1, amount: 12_000 }],
 }, 'u');
 
-describe('roundBills', () => {
+describe('TC-056 | roundBills', () => {
   it('lines saved together are one bill with its number, total and fund', () => {
     const s = two(base());
     const [b, ...rest] = roundBills(s.rounds[D]);
@@ -50,7 +50,7 @@ describe('roundBills', () => {
   });
 });
 
-describe('editing a whole bill', () => {
+describe('TC-057 | editing a whole bill', () => {
   it('replaces its lines, keeps the bill id and moves only the difference out of the fund', () => {
     const s0 = two(base());
     const [a] = lines(s0);
@@ -89,7 +89,7 @@ describe('editing a whole bill', () => {
   });
 });
 
-describe('deleteBill', () => {
+describe('TC-058 | deleteBill', () => {
   it('removes every line and refunds the fund once', () => {
     const s0 = two(base());
     const s = deleteBill(s0, { date: D, purchaseIds: lines(s0).map((l) => l.id) }, 'u');
@@ -99,7 +99,7 @@ describe('deleteBill', () => {
   });
 });
 
-describe('a payment request for a whole bill', () => {
+describe('TC-064 | a payment request for a whole bill', () => {
   const requested = () => {
     const s0 = two(base(), null);
     const draft = requestDraftFromBill(s0, D, lines(s0).map((l) => l.id))!;
@@ -148,7 +148,7 @@ describe('a payment request for a whole bill', () => {
   });
 });
 
-describe('reconcile', () => {
+describe('TC-059 | reconcile', () => {
   it('status from plan and bought', () => {
     expect(reconcileStatus(10, 0)).toBe('notBought');
     expect(reconcileStatus(10, 4)).toBe('short');
