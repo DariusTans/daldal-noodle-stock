@@ -1,4 +1,4 @@
-import type { FundId, PayRequest, RequestStatus, ShopState } from './types.js';
+import type { FundId, PayRequest, PurchaseRef, RequestStatus, ShopState } from './types.js';
 import { fail, formatBaht, mutation } from './util.js';
 import { nowIso, uid } from './runtime.js';
 import { changeFund } from './funds.js';
@@ -19,6 +19,9 @@ const put = (s: ShopState, q: PayRequest): ShopState => ({ ...s, requests: s.req
 const withEvent = (q: PayRequest, by: string, action: string, note = ''): PayRequest =>
   ({ ...q, events: [...q.events, { at: nowIso(), by, action, note }] });
 
+/** Every purchase line a request pays for. */
+export const refIds = (ref: PurchaseRef): string[] => ref.purchaseIds?.length ? ref.purchaseIds : [ref.purchaseId];
+
 interface Fields { title: string; payee: string; amount: number; due: string }
 function checkFields(i: Fields): Fields {
   const title = i.title.trim();
@@ -30,20 +33,25 @@ function checkFields(i: Fields): Fields {
   return { title, payee, amount: i.amount, due: i.due };
 }
 
-export const createRequest = mutation<Fields & { purchaseRef?: { round: string; purchaseId: string } }, string>((s, i, actor) => {
+export const createRequest = mutation<Fields & { purchaseRef?: PurchaseRef }, string>((s, i, actor) => {
   const f = checkFields(i);
   const id = uid('rq', 7);
   let next = s;
   const ref = i.purchaseRef ?? null;
   if (ref) {
     const r = s.rounds[ref.round] ?? fail('ไม่พบรอบเติมสต็อก');
-    const pu = r.purchases.find((x) => x.id === ref.purchaseId) ?? fail('ไม่พบรายการซื้อ');
-    if (pu.requestId) fail('รายการซื้อนี้มีคำขอจ่ายแล้ว');
-    const purchases = r.purchases.map((x) => (x.id === pu.id ? { ...x, requestId: id } : x));
+    const ids = refIds(ref);
+    for (const pid of ids) {
+      const pu = r.purchases.find((x) => x.id === pid) ?? fail('ไม่พบรายการซื้อ');
+      if (pu.requestId) fail('รายการซื้อนี้มีคำขอจ่ายแล้ว');
+      if (pu.paidFund) fail('รายการซื้อนี้จ่ายจากกองเงินแล้ว');
+    }
+    const purchases = r.purchases.map((x) => (ids.includes(x.id) ? { ...x, requestId: id } : x));
     next = { ...s, rounds: { ...s.rounds, [r.date]: { ...r, purchases } } };
   }
   const q: PayRequest = { id, code: `GT-${String(s.nextRequestNo).padStart(3, '0')}`, ...f, status: 'review',
-    purchaseRef: ref ? { round: ref.round, purchaseId: ref.purchaseId } : null, returnReason: null, paid: null, events: [] };
+    purchaseRef: ref ? { round: ref.round, purchaseId: ref.purchaseId, ...(ref.purchaseIds ? { purchaseIds: [...ref.purchaseIds] } : {}) } : null,
+    returnReason: null, paid: null, events: [] };
   return { ...next, nextRequestNo: s.nextRequestNo + 1, requests: [...s.requests, withEvent(q, actor, 'ส่งคำขอให้พิจารณา')] };
 });
 
@@ -52,8 +60,9 @@ export const updateRequest = mutation<Fields & { id: string }, string>((s, i, ac
   need(q, 'returned');
   const f = checkFields(i);
   if (q.purchaseRef) {
-    const pu = s.rounds[q.purchaseRef.round]?.purchases.find((x) => x.id === q.purchaseRef!.purchaseId);
-    if (pu && pu.amount !== f.amount) fail('ยอดต้องตรงกับบิลซื้อ แก้ยอดที่บิลซื้อแทน');
+    const ids = refIds(q.purchaseRef);
+    const lines = s.rounds[q.purchaseRef.round]?.purchases.filter((x) => ids.includes(x.id)) ?? [];
+    if (lines.length && lines.reduce((n, l) => n + l.amount, 0) !== f.amount) fail('ยอดต้องตรงกับบิลซื้อ แก้ยอดที่บิลซื้อแทน');
   }
   return put(s, withEvent({ ...q, ...f }, actor, 'แก้ไขคำขอ'));
 });
@@ -128,7 +137,7 @@ export const NEXT_ACTOR: Record<RequestStatus, string> = {
 
 export interface RequestDraft {
   title: string; payee: string; amount: number;
-  ref: { round: string; purchaseId: string }; evidenceName: string | null;
+  ref: PurchaseRef; evidenceName: string | null;
 }
 
 /** Prefill for "สร้างคำขอจ่าย" from a bill in a round. */
@@ -141,5 +150,21 @@ export function requestDraftFromPurchase(s: ShopState, round: string, purchaseId
     amount: pu.amount,
     ref: { round, purchaseId },
     evidenceName: pu.evidenceName,
+  };
+}
+
+/** Prefill for "สร้างคำขอจ่าย" for a whole bill (its lines `purchaseIds`). */
+export function requestDraftFromBill(s: ShopState, round: string, purchaseIds: string[]): RequestDraft | null {
+  const lines = s.rounds[round]?.purchases.filter((p) => purchaseIds.includes(p.id)) ?? [];
+  const first = lines[0];
+  if (!first || lines.length !== purchaseIds.length) return null;
+  const vendor = s.vendors.find((v) => v.id === first.vendorId)?.name ?? '';
+  const no = lines.find((l) => l.billNo)?.billNo;
+  return {
+    title: `ค่าวัตถุดิบ · ${vendor}${no ? ` บิล ${no}` : ''} · ${lines.length} รายการ`,
+    payee: vendor,
+    amount: lines.reduce((n, l) => n + l.amount, 0),
+    ref: { round, purchaseId: first.id, purchaseIds: lines.map((l) => l.id) },
+    evidenceName: first.evidenceName,
   };
 }

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { PlusIcon } from 'lucide-react';
+import { ChevronRightIcon, MapPinIcon, MapPinOffIcon, PlusIcon } from 'lucide-react';
 import type { Geo, Product, Vendor } from '@/domain';
 import { GeoPicker } from '@/app/components/map/GeoPicker';
 import { formatGeo } from '@/app/lib/geo';
@@ -189,15 +189,25 @@ function VendorsTab() {
           <li key={v.id}>
             <button
               type="button"
-              className="flex min-h-12 w-full items-center justify-between gap-2 px-3 py-2 text-left text-base hover:bg-muted"
+              className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted"
               onClick={() => edit(v.id)}
+              aria-label={`${v.name} · ${v.geo ? 'มีพิกัดแล้ว' : 'ยังไม่ได้ปักหมุด'}`}
             >
-              <span className="min-w-0 truncate">{v.name}</span>
-              {v.geo ? (
-                <Badge variant="outline" className="shrink-0 border-plenty-border bg-plenty-wash text-plenty-text">มีพิกัด</Badge>
-              ) : (
-                <Badge variant="outline" className="shrink-0 text-muted-foreground">ยังไม่มีพิกัด</Badge>
-              )}
+              <span
+                className={v.geo
+                  ? 'flex size-9 shrink-0 items-center justify-center rounded-full bg-plenty-wash text-plenty-text'
+                  : 'flex size-9 shrink-0 items-center justify-center rounded-full bg-attention-wash text-attention-text'}
+                aria-hidden
+              >
+                {v.geo ? <MapPinIcon className="size-4.5" /> : <MapPinOffIcon className="size-4.5" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-base">{v.name}</span>
+                <span className={v.geo ? 'block truncate font-mono text-xs text-muted-foreground' : 'block text-xs text-attention-text'}>
+                  {v.geo ? formatGeo(v.geo) : 'ยังไม่ได้ปักหมุด · แตะเพื่อตั้งพิกัด'}
+                </span>
+              </span>
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </button>
           </li>
         ))}

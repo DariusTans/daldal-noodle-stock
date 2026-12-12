@@ -185,6 +185,58 @@ for (const kind of ['pglite', 'memory'] as const)
       expect((await act(owner.token, 'setPlanVendor', { date: DATE, productIds: [p1], vendorId: 'nope' })).status).toBe(422);
     });
 
+    it('TC-065 | saveBill records the lines with verified evidence and pays from a fund in one change (capital: other tests own working)', async () => {
+      const st = await state(owner.token);
+      const [p1, p2] = st.state.rounds[DATE].posImport.rows.map((r: { productId: string }) => r.productId);
+      const vendorId = st.state.vendors.at(-1).id;
+      const before = st.state.funds.find((f: { id: string }) => f.id === 'capital').balance;
+      const evidenceId = await uploadEvidence(staff.token, 31);
+      const res = await act(staff.token, 'saveBill', {
+        date: DATE, vendorId, fundId: 'capital', evidenceId,
+        lines: [{ productId: p1, qty: 1, amount: 5000 }, { productId: p2, qty: 2, amount: 2550 }],
+      });
+      expect(res.status).toBe(200);
+      const added = res.body.state.rounds[DATE].purchases.slice(-2);
+      expect(added).toMatchObject([
+        { productId: p1, paidFund: 'capital', evidenceId, evidenceName: 'bill-31.png', by: 'ต้น' },
+        { productId: p2, paidFund: 'capital', evidenceId },
+      ]);
+      expect(res.body.state.funds.find((f: { id: string }) => f.id === 'capital').balance).toBe(before - 7550);
+      expect(res.body.state.fundHistory.at(-1)).toMatchObject({
+        reason: expect.stringMatching(/^จ่ายบิล .+ · 2 รายการ$/),
+        bill: { round: DATE, purchaseIds: added.map((p: { id: string }) => p.id) },
+      });
+      expect((await act(staff.token, 'saveBill', { date: DATE, vendorId, fundId: 'capital', lines: [] })).status).toBe(400);
+      expect((await act(staff.token, 'saveBill', { date: DATE, vendorId, fundId: 'cash', lines: [{ productId: p1, qty: 1, amount: 1 }] })).status).toBe(400);
+    });
+
+    it('TC-060 | saveBill edits a whole bill (number, lines, fund difference) and deleteBill refunds it (capital)', async () => {
+      const st = await state(owner.token);
+      const [p1, p2] = st.state.rounds[DATE].posImport.rows.map((r: { productId: string }) => r.productId);
+      const vendorId = st.state.vendors.at(-1).id;
+      const capital = (s: { funds: { id: string; balance: number }[] }) => s.funds.find((f) => f.id === 'capital')!.balance;
+      const made = await act(staff.token, 'saveBill', {
+        date: DATE, vendorId, fundId: 'capital', billNo: 'INV-9', lines: [{ productId: p1, qty: 1, amount: 1000 }],
+      });
+      expect(made.status).toBe(200);
+      const start = capital(made.body.state) + 1000;
+      const line = made.body.state.rounds[DATE].purchases.at(-1);
+      expect(line).toMatchObject({ billNo: 'INV-9', billId: expect.any(String) });
+      const edited = await act(staff.token, 'saveBill', {
+        date: DATE, vendorId, fundId: 'capital', replaces: [line.id],
+        lines: [{ id: line.id, productId: p1, qty: 2, amount: 1500 }, { productId: p2, qty: 1, amount: 500 }],
+      });
+      expect(edited.status).toBe(200);
+      const bill = edited.body.state.rounds[DATE].purchases.filter((p: { billId?: string }) => p.billId === line.billId);
+      expect(bill.map((p: { amount: number; billNo: string }) => [p.amount, p.billNo])).toEqual([[1500, 'INV-9'], [500, 'INV-9']]);
+      expect(capital(edited.body.state)).toBe(start - 2000);
+      const gone = await act(staff.token, 'deleteBill', { date: DATE, purchaseIds: bill.map((p: { id: string }) => p.id) });
+      expect(gone.status).toBe(200);
+      expect(capital(gone.body.state)).toBe(start);
+      expect(gone.body.state.rounds[DATE].purchases.some((p: { billId?: string }) => p.billId === line.billId)).toBe(false);
+      expect((await act(staff.token, 'deleteBill', { date: DATE, purchaseIds: [] })).status).toBe(400);
+    });
+
     it('pay with evidence reduces the fund; idempotent replay and stale revision', async () => {
       await act(owner.token, 'adjustFund', {
         fundId: 'working',

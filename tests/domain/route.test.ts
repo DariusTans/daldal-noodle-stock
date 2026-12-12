@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm, planRoute, planTrip, roundStops } from '../../src/domain/route.js';
+import { haversineKm, orderStops, planRoute, planTrip, roundStops, type RoundStop } from '../../src/domain/route.js';
 import { emptyShop } from '../../src/domain/empty.js';
 import type { Geo, Product, Round, ShopState } from '../../src/domain/types.js';
 
@@ -152,6 +152,25 @@ describe('roundStops', () => {
   });
   it('no POS import → no stops', () => {
     expect(roundStops(state(), round(null))).toEqual([]);
+  });
+});
+
+describe('TC-066 | orderStops', () => {
+  const stop = (vendorId: string | null, geo: Geo | null): RoundStop => ({ vendorId, name: vendorId ?? 'none', geo, items: [] });
+  it('located stops in trip order, then unlocated vendors, then the unassigned group', () => {
+    const stops = [
+      stop(null, null),
+      stop('far', { lat: 0, lng: 2 }),
+      stop('nogeo', null),
+      stop('near', { lat: 0, lng: 1 }),
+    ];
+    const got = orderStops({ lat: 0, lng: 0 }, stops, false);
+    expect(got.map((s) => s.vendorId)).toEqual(['near', 'far', 'nogeo', null]);
+  });
+  it('keeps every stop exactly once; empty in, empty out', () => {
+    expect(orderStops(null, [], true)).toEqual([]);
+    const stops = [stop('a', null), stop('b', null)];
+    expect(orderStops(null, stops, true).map((s) => s.vendorId)).toEqual(['a', 'b']);
   });
 });
 

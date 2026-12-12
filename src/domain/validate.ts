@@ -23,10 +23,18 @@ export function validate(s: ShopState): void {
     for (const row of r.posImport?.rows ?? []) if (!products.has(row.productId)) fail(`นำเข้า POS รอบ ${date} อ้างสินค้าที่ไม่มี`);
     for (const row of r.opening?.rows ?? []) if (!products.has(row.productId)) fail(`ยอดเปิดรอบ ${date} อ้างสินค้าที่ไม่มี`);
     for (const id of Object.keys(r.overrides)) if (!products.has(id)) fail(`ค่าแก้รอบ ${date} อ้างสินค้าที่ไม่มี`);
+    const bills = new Map<string, { vendorId: string; fund: string | null }>();
     for (const pu of r.purchases) {
+      if (pu.billId) {
+        const b = bills.get(pu.billId);
+        if (!b) bills.set(pu.billId, { vendorId: pu.vendorId, fund: pu.paidFund ?? null });
+        else if (b.vendorId !== pu.vendorId || b.fund !== (pu.paidFund ?? null)) fail(`บิลรอบ ${date} มีร้านหรือกองเงินไม่ตรงกันในบิลเดียว`);
+      }
       if (!products.has(pu.productId)) fail(`รายการซื้อรอบ ${date} อ้างสินค้าที่ไม่มี`);
       if (!isInt(pu.amount)) fail('ยอดซื้อต้องเป็นสตางค์จำนวนเต็ม');
       if (pu.vendorId && !vendors.has(pu.vendorId)) fail(`รายการซื้อรอบ ${date} อ้างผู้ขายที่ไม่มี`);
+      if (pu.paidFund && !FUNDS.includes(pu.paidFund)) fail('กองเงินไม่ถูกต้อง');
+      if (pu.paidFund && pu.requestId) fail(`รายการซื้อรอบ ${date} จ่ายทั้งจากกองเงินและคำขอจ่าย`);
     }
   }
   const codes = new Set<string>();

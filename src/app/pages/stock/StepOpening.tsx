@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, Download } from 'lucide-react';
-import { openingRows, roundStatus, type Product, type Round } from '@/domain';
+import { ArrowLeft, Check, Download, SearchIcon } from 'lucide-react';
+import { openingRows, roundStatus, stockLevel, type OpeningRow, type Product, type Round } from '@/domain';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import {
@@ -14,6 +14,7 @@ import { fmtQty } from '../../lib/format';
 import { useAction, useShop } from '../../state';
 import { ErrorText } from './common';
 import { useCsvExport } from './ExportCsv';
+import { countLevels, LevelBadge, LevelChips, useLevelFilter } from './StockLevel';
 
 const posUnit = (p?: Product) => p?.posUnit || 'หน่วย POS';
 const ratioText = (p?: Product) => (p ? `1 ${p.buyUnit || 'หน่วยซื้อ'} = ${p.ratio} ${posUnit(p)}` : '');
@@ -29,13 +30,26 @@ export function StepOpening({ round, onDone, onBack, readOnly }: {
   const [reason, setReason] = useState('');
   const date = round.date;
   const st = roundStatus(round);
-  const rows = useMemo(() => openingRows(state, date), [state, date]);
+  const all = useMemo(() => openingRows(state, date), [state, date]);
   const prod = (id: string) => state.products.find((p) => p.id === id);
-  const target = rows.find((r) => r.productId === editing);
+  /** Level of the stock the shop opens with (after this round's buying and any check). */
+  const levelOf = (r: OpeningRow) => stockLevel(prod(r.productId)?.goal ?? 0, r.qty);
+  const levelFilter = useLevelFilter();
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const levelCount = useMemo(
+    () => countLevels(all.map((r) => stockLevel(state.products.find((p) => p.id === r.productId)?.goal ?? 0, r.qty))),
+    [all, state.products],
+  );
+  const rows = all.filter((r) => {
+    const p = prod(r.productId);
+    return (!q || !!p?.name.toLowerCase().includes(q) || !!p?.sku.toLowerCase().includes(q)) && levelFilter.matches(levelOf(r));
+  });
+  const target = all.find((r) => r.productId === editing);
   const inPos = (id: string) => round.posImport?.rows.some((x) => x.productId === id);
 
   const open = (id: string) => {
-    const r = rows.find((x) => x.productId === id)!;
+    const r = all.find((x) => x.productId === id)!;
     act.setError(null);
     setQty(String(r.qty));
     setReason(r.override?.reason ?? '');
@@ -56,9 +70,9 @@ export function StepOpening({ round, onDone, onBack, readOnly }: {
   const done = st === 'readyToExport' || st === 'exported';
   const adjust = (id: string) =>
     !readOnly && <Button size="sm" variant="outline" onClick={() => open(id)}>ปรับยอด</Button>;
-  const opening = (r: (typeof rows)[number]) => (
+  const opening = (r: OpeningRow) => (
     <>
-      <span className="font-semibold tabular-nums">{fmtQty(r.qty)}</span>
+      <LevelBadge level={levelOf(r)} qty={r.qty} />
       {r.override && <span className="block text-xs text-muted-foreground">ปรับแล้ว</span>}
     </>
   );
@@ -68,8 +82,22 @@ export function StepOpening({ round, onDone, onBack, readOnly }: {
       <Card className="gap-3 pb-0">
         <CardHeader>
           <CardTitle className="card-title-lg">ตรวจยอดเปิดร้าน</CardTitle>
-          <CardDescription>ยอดคงเหลือรวมกับจำนวนซื้อที่แปลงหน่วยแล้ว</CardDescription>
+          <CardDescription>ยอดคงเหลือรวมกับจำนวนซื้อที่แปลงหน่วยแล้ว · สถานะคิดจากยอดเปิดร้านเทียบเป้าหมาย</CardDescription>
         </CardHeader>
+
+        <div className="flex flex-wrap items-center gap-2 px-5">
+          <LevelChips counts={levelCount} filter={levelFilter} label="กรองตามยอดเปิดร้าน" />
+          <div className="relative ml-auto w-full sm:w-64">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input type="search" aria-label="ค้นหาสินค้า" placeholder="ค้นหาสินค้าหรือรหัส" className="pl-9"
+              value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+        </div>
+        {rows.length === 0 && (
+          <p className="px-5 pb-6 text-center text-sm text-muted-foreground">
+            {all.length === 0 ? 'ยังไม่มีสินค้าในรอบนี้' : levelFilter.levels.length > 0 && !q ? 'ไม่มีสินค้าในสถานะที่เลือก' : 'ไม่พบสินค้าที่ค้นหา'}
+          </p>
+        )}
 
         <div className="hidden overflow-x-auto sm:block">
           <Table className="min-w-[640px]">

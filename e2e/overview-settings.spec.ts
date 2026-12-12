@@ -53,8 +53,8 @@ test('settings: edit goal → new round uses it; add vendor; reset demo', async 
   await page.getByRole('button', { name: 'ยืนยันรับยอด' }).click();
   await expect(page.getByRole('row').filter({ hasText: name }).first()).toContainText('77');
   await page.getByRole('button', { name: /^ไปบันทึกของซื้อ/ }).click();
-  await page.getByRole('button', { name: 'กรอกของที่ซื้อ' }).click();
-  await expect(page.getByLabel('ร้านที่ซื้อ').locator('option', { hasText: 'ร้านทดสอบใหม่' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'เพิ่มบิล' }).click();
+  await expect(page.getByRole('dialog', { name: 'เพิ่มบิล' }).getByLabel('ร้านที่ซื้อ').locator('option', { hasText: 'ร้านทดสอบใหม่' })).toHaveCount(1);
   await page.keyboard.press('Escape');
 
   await nav(page).getByRole('link', { name: 'เงินร้าน' }).click();

@@ -1,4 +1,4 @@
-import type { Fund, FundId, ShopState } from './types.js';
+import type { BillRef, Fund, FundId, ShopState } from './types.js';
 import { fail, mutation } from './util.js';
 import { nowIso } from './runtime.js';
 
@@ -9,13 +9,21 @@ export const DEFAULT_FUNDS: Omit<Fund, 'balance'>[] = [
 ];
 
 /** Set a fund balance and record the change. Shared by payRequest and adjustFund. */
-export function changeFund(s: ShopState, fundId: FundId, to: number, reason: string, actor: string, requestId: string | null): ShopState {
+export function changeFund(
+  s: ShopState, fundId: FundId, to: number, reason: string, actor: string, requestId: string | null, bill?: BillRef,
+): ShopState {
   const fund = s.funds.find((f) => f.id === fundId) ?? fail('ไม่พบกองเงิน');
   return {
     ...s,
     funds: s.funds.map((f) => (f.id === fundId ? { ...f, balance: to } : f)),
-    fundHistory: [...s.fundHistory, { fundId, from: fund.balance, to, reason, at: nowIso(), by: actor, requestId }],
+    fundHistory: [...s.fundHistory, { fundId, from: fund.balance, to, reason, at: nowIso(), by: actor, requestId, ...(bill ? { bill } : {}) }],
   };
+}
+
+/** Take `amount` out of a fund (negative = put it back) for some purchase lines. */
+export function spendFund(s: ShopState, fundId: FundId, amount: number, reason: string, actor: string, bill: BillRef): ShopState {
+  const fund = s.funds.find((f) => f.id === fundId) ?? fail('ไม่พบกองเงิน');
+  return changeFund(s, fundId, fund.balance - amount, reason, actor, null, bill);
 }
 
 export const adjustFund = mutation<{ fundId: FundId; balance: number; from: number; reason: string }, string>((s, { fundId, balance, from, reason }, actor) => {
