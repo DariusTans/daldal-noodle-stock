@@ -1,0 +1,27 @@
+// สร้างไฟล์ทดสอบ POS ใน manual-tests/pos/files จาก docs/export_items.csv  ·  รัน: node manual-tests/pos/make-files.mjs
+import fs from 'node:fs';
+const src = process.argv[2] ?? 'docs/export_items.csv';
+const out = process.argv[3] ?? 'manual-tests/pos/files';
+fs.mkdirSync(out, { recursive: true });
+fs.copyFileSync('e2e/fixtures/bill.png', `${out}/bill.png`);
+fs.copyFileSync('docs/import_items_template.csv', `${out}/แม่แบบ-หัวคอลัมน์-ส่งออก.csv`);
+const text = fs.readFileSync(src, 'utf8').replace(/^\uFEFF/, '');
+const lines = text.split(/\r?\n/).filter(Boolean);
+const [head, ...rows] = lines;
+const cols = head.split(',');
+const w = (name, s) => fs.writeFileSync(`${out}/${name}`, s);
+const join = (ls) => ls.join('\r\n') + '\r\n';
+w('01-ถูกต้อง.csv', join(lines));
+w('02-สาขาอื่น.csv', join(lines).replaceAll('[DALDAL.NOODLEHOUSE]', '[OTHER.BRANCH]'));
+const ci = cols.indexOf('Cost');
+w('03-ขาดคอลัมน์-Cost.csv', join(lines.map((l) => l.split(',').filter((_, i) => i !== ci).join(','))));
+w('04-SKU-ซ้ำ.csv', join([head, rows[0], rows[1], rows[0], ...rows.slice(2)]));
+const si = cols.findIndex((c) => c.startsWith('In stock ['));
+const bad = rows[1].split(','); bad[si] = 'abc';
+w('05-ยอดไม่ใช่ตัวเลข.csv', join([head, rows[0], bad.join(','), ...rows.slice(2)]));
+w('06-ไม่มีคอลัมน์-In-stock.csv', join([cols.map((c, i) => (i === si ? 'Stock' : c)).join(','), ...rows]));
+w('07-มีแต่หัวคอลัมน์.csv', join([head]));
+w('08-บันทึกจาก-Excel-มี-BOM.csv', '\uFEFF' + join(lines));
+w('09-ไม่ใช่ไฟล์-POS.csv', 'ชื่อ,จำนวน\r\nมาม่า,10\r\n');
+w('ไม่ใช่รูป.txt', 'ไฟล์นี้ไม่ใช่รูปบิล ใช้ทดสอบว่าแนบหลักฐานผิดประเภทไม่ได้\n');
+console.log('สร้างไฟล์ใน', out, 'แล้ว');

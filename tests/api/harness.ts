@@ -7,7 +7,7 @@ import type { CommitResult } from '../../src/db/database.types';
 import type { ShopState } from '../../src/domain';
 import { createApp } from '../../src/server/app';
 import { HttpError } from '../../src/server/http';
-import type { Deps, EvidenceRow, Member, Membership, Repo } from '../../src/server/ports';
+import type { Deps, EvidenceRow, Member, Membership, ReceiptReader, Repo } from '../../src/server/ports';
 import { emptyMemoryData, memoryBackend } from '../../src/server/memory';
 import { freshDatabase } from '../db/pglite';
 
@@ -151,13 +151,18 @@ export interface Harness {
   call: (
     method: string,
     path: string,
-    opts?: { as?: string; body?: unknown },
+    opts?: { as?: string; body?: unknown; form?: FormData },
   ) => Promise<{ status: number; body: any; headers: Headers; bom: boolean }>;
   /** Create (or reuse) an auth user and return a bearer token for them. */
   signUp: (email: string) => Promise<{ userId: string; token: string }>;
   /** Simulate the browser PUTting a file to a signed upload URL. */
   upload: (token: string, bytes: Uint8Array) => void;
   objects: Map<string, Uint8Array>;
+  /** Overwrite a shop's stored document (e.g. to plant a v1 document). */
+  setRawState: (
+    shopId: string,
+    doc: { revision: number } & Record<string, unknown>,
+  ) => Promise<void>;
 }
 
 function caller(handle: (req: Request) => Promise<Response>): Harness['call'] {
@@ -165,11 +170,12 @@ function caller(handle: (req: Request) => Promise<Response>): Harness['call'] {
     const headers: Record<string, string> = {};
     if (opts.as) headers.authorization = 'Bearer ' + opts.as;
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
+    const payload = opts.form ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body));
     const res = await handle(
       new Request('https://daldal.test' + path, {
         method,
         headers,
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        body: payload,
       }),
     );
     const raw = new Uint8Array(await res.arrayBuffer());
@@ -185,17 +191,32 @@ function caller(handle: (req: Request) => Promise<Response>): Harness['call'] {
   };
 }
 
-export async function harness(kind: HarnessKind = 'pglite'): Promise<Harness> {
+/** `receipts`: a reader sets deps.receipts; explicit null removes it. */
+export async function harness(
+  kind: HarnessKind = 'pglite',
+  opts: { receipts?: ReceiptReader | null } = {},
+): Promise<Harness> {
+  const wire = (deps: Deps) => {
+    if (opts.receipts) deps.receipts = opts.receipts;
+    else if (opts.receipts === null) delete deps.receipts;
+    return deps;
+  };
   if (kind === 'memory') {
     const objects = new Map<string, Uint8Array>();
-    const backend = memoryBackend(emptyMemoryData(), objects);
+    const data = emptyMemoryData();
+    const backend = memoryBackend(data, objects);
     return {
       kind,
       db: null,
       objects,
-      call: caller(createApp(backend.deps)),
+      call: caller(createApp(wire(backend.deps))),
       signUp: async (email) => backend.signIn(email),
       upload: backend.upload,
+      async setRawState(shopId, doc) {
+        const row = data.states.find((x) => x.shop_id === shopId)!;
+        row.revision = doc.revision;
+        row.data = doc as unknown as ShopState;
+      },
     };
   }
   const db = await freshDatabase();
@@ -229,7 +250,7 @@ export async function harness(kind: HarnessKind = 'pglite'): Promise<Harness> {
       },
     },
   };
-  const handle = createApp(deps);
+  const handle = createApp(wire(deps));
 
   return {
     kind,
@@ -247,5 +268,11 @@ export async function harness(kind: HarnessKind = 'pglite'): Promise<Harness> {
       objects.set(path, bytes);
     },
     call: caller(handle),
+    async setRawState(shopId, doc) {
+      await db.query(
+        `update public.shop_state set revision = $2, data = $3::jsonb where shop_id = $1`,
+        [shopId, doc.revision, JSON.stringify(doc)],
+      );
+    },
   };
 }

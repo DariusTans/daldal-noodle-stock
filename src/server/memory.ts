@@ -5,9 +5,9 @@
  * running the same API integration suite as the PGlite/SQL implementation.
  */
 import type { CommitResult, MemberRole } from '../db/database.types.js';
-import type { ShopState } from '../domain/index.js';
+import type { ReceiptItem, ShopState } from '../domain/index.js';
 import { HttpError } from './http.js';
-import type { Deps, EvidenceRow, Member, Repo } from './ports.js';
+import type { Deps, EvidenceRow, Member, ReceiptReader, Repo } from './ports.js';
 
 interface MemberRow {
   shop_id: string;
@@ -226,6 +226,33 @@ export function memoryRepo(d: MemoryData, changed: () => void = () => {}): Repo 
   };
 }
 
+/**
+ * Demo receipt reader for the memory backend: ignores the bytes and returns a plausible bill built
+ * from the shop's own products, lines that match nothing, and one discount line.
+ */
+export const demoReceiptReader: ReceiptReader = {
+  async read(_file, { productNames }) {
+    await new Promise((r) => setTimeout(r, 1200));
+    const qtys = [10, 6, 12, 4];
+    const mk = (name: string, qty: number, net: number): ReceiptItem => ({
+      no: null, code: null, name, qty, unitCost: null, total: net, discount: null, net,
+    });
+    const items = productNames.slice(0, 4).map((n, i) => mk(i === 1 ? n.toUpperCase() : n, qtys[i]!, qtys[i]! * 45));
+    items.push(mk('Downy.', 1, 49), mk('ถุงพลาสติก', 1, 2), mk('ส่วนลดโปรโมชัน', 1, -20));
+    const sum = items.reduce((n, i) => n + i.net!, 0);
+    return [{
+      type: null, book: null, number: String(100000000 + Math.floor(Math.random() * 899999999)),
+      dateText: null, date: null, poNumber: null,
+      issuer: { name: 'Big C', address: null, taxId: null, phone: null },
+      customer: { name: null, address: null, taxId: null, phone: null },
+      items, totalCost: sum, discount: null, discountText: null, discountPercent: null,
+      afterDiscount: null, vat: null, grandTotal: sum, amountInWords: null,
+      paymentMethod: null, paymentRef: null, confidence: {}, processMs: null, raw: null,
+      itemsSum: sum, itemsMatch: true,
+    }];
+  },
+};
+
 /** Full in-memory backend: repo + token auth + directory + object storage. */
 export function memoryBackend(
   data: MemoryData,
@@ -246,6 +273,7 @@ export function memoryBackend(
     repo: memoryRepo(data, changed),
     auth: { verify: async (t) => (tokens.has(t) ? { userId: tokens.get(t)! } : null) },
     directory: { inviteUser: async (email) => ensureUser(email) },
+    receipts: demoReceiptReader,
     storage: {
       async createSignedUpload(path) {
         const token = 'upload-' + crypto.randomUUID();

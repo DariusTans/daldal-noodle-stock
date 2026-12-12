@@ -1,208 +1,140 @@
-/**
- * Demo dataset (legacy demo-data.js): built by running the real operations, so every
- * record is consistent with the rules. Purchases 530 THB / confirmed expenses 500 THB.
- */
-import { demoProof } from './demo-proof.js';
-import * as D from './index.js';
-import { nowIso } from './runtime.js';
-import type { ShopState } from './types.js';
+import type { FundId, Geo, ShopState } from './types.js';
+import { emptyShop } from './empty.js';
+import { withRuntime } from './runtime.js';
+import { parseCsv, toCsv } from './csv.js';
+import { parsePosExport, applyPosImport } from './pos.js';
+import { createRound, setPlanQty, savePlan, savePurchase, saveOpening, recordExport, planQty } from './rounds.js';
+import { adjustFund } from './funds.js';
+import { createRequest, approveRequest, returnRequest, payRequest } from './requests.js';
+import { saveProduct, addVendor, setHome } from './catalog.js';
+import { DEMO_POS_CSV } from './demo-pos.js';
 
-export interface DemoNames {
-  owner?: string;
-  manager?: string;
-  staff?: string;
+const ACTOR = 'เจ้าของร้าน (ตัวอย่าง)';
+const DATES = ['2026-11-04', '2026-11-07', '2026-11-10', '2026-11-13', '2026-11-16', '2026-11-18', '2026-11-20', '2026-11-22', '2026-11-24', '2026-11-25'];
+const VENDORS = ['ร้านเส้นตัวอย่าง', 'ฟาร์มไข่ตัวอย่าง', 'ตลาดสดตัวอย่าง', 'แผงผักตัวอย่าง', 'ร้านค้าส่งตัวอย่าง', 'ร้านวัตถุดิบเกาหลีตัวอย่าง', 'ร้านบรรจุภัณฑ์ตัวอย่าง'];
+const BY_CATEGORY: Record<string, string> = {
+  'มาม่าเกาหลี': 'ร้านวัตถุดิบเกาหลีตัวอย่าง', 'มาม่าไทย': 'ร้านเส้นตัวอย่าง', 'ของสด': 'ตลาดสดตัวอย่าง', 'ท็อปปิ้ง': 'ตลาดสดตัวอย่าง',
+  'ของสดแปรรูป': 'ฟาร์มไข่ตัวอย่าง', 'ผัก': 'แผงผักตัวอย่าง', 'เมนูข้าว': 'ร้านเส้นตัวอย่าง', 'เดลิเวอรี่': 'ร้านบรรจุภัณฑ์ตัวอย่าง',
+};
+const FALLBACK_VENDOR = 'ร้านค้าส่งตัวอย่าง';
+/** Sample locations (Lat Phrao, Bangkok): our shop and each sample vendor 2–12 km around it. */
+const DEMO_HOME: Geo = { lat: 13.816, lng: 100.56 };
+const DEMO_GEO: Record<string, Geo> = {
+  'ร้านเส้นตัวอย่าง': { lat: 13.846, lng: 100.585 },
+  'ฟาร์มไข่ตัวอย่าง': { lat: 13.771, lng: 100.62 },
+  'ตลาดสดตัวอย่าง': { lat: 13.836, lng: 100.545 },
+  'แผงผักตัวอย่าง': { lat: 13.841, lng: 100.55 },
+  'ร้านค้าส่งตัวอย่าง': { lat: 13.756, lng: 100.59 },
+  'ร้านวัตถุดิบเกาหลีตัวอย่าง': { lat: 13.746, lng: 100.52 },
+  'ร้านบรรจุภัณฑ์ตัวอย่าง': { lat: 13.871, lng: 100.63 },
+};
+const EVIDENCE = { evidenceId: 'demo-evidence', evidenceName: 'GT-ตัวอย่างหลักฐาน.jpg' };
+
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-/** `names.owner` becomes the configured purchase approver and expense reviewer. */
-export function demoSeed(names: DemoNames = {}): ShopState {
-  let s = D.seed();
-  const staff = names.staff ?? 'พนักงานตัวอย่าง',
-    manager = names.manager ?? 'ผู้จัดการตัวอย่าง',
-    owner = names.owner ?? 'เจ้าของตัวอย่าง',
-    day = D.reportDay(nowIso());
-  s = D.startCount(s, 'นับเปิดร้าน · ข้อมูลตัวอย่าง', staff, 'staff');
-  const r = s.countRounds[0]!;
-  s = D.saveCount(
-    s,
-    r.id,
-    r.lines.map((l) => ({ ingredientId: l.ingredientId, qty: 2, reason: '' })),
-    staff,
-    'staff',
-  );
-  s = D.submitCount(s, r.id, staff, 'staff');
-  s = D.confirmCount(s, r.id, manager, 'manager');
-  s = D.savePurchasePolicy(
-    s,
-    {
-      mode: 'all',
-      currency: 'THB',
-      threshold: 0,
-      approver: owner,
-      approverRole: 'owner',
-      note: 'เกณฑ์ตัวอย่างสำหรับทดลอง ไม่ใช่เกณฑ์จริงของร้าน',
-      person: owner,
-      checked: true,
-    },
-    'owner',
-  );
-  s = D.saveExpenseReviewer(
-    s,
-    { name: owner, role: 'owner', note: 'ผู้ตรวจตัวอย่าง', person: owner, checked: true },
-    'owner',
-  );
-  for (const i of s.ingredients.filter((i) => i.active))
-    s = D.savePolicy(
-      s,
-      { ingredientId: i.id, minimum: 5, target: 12, enabled: true, person: manager },
-      'manager',
-    );
-  const orders: string[] = [];
-  for (let n = 1; n <= 6; n++) {
-    const iid = 'i-' + n;
-    s = D.createRequest(s, iid, staff, 'staff');
-    const pid = s.purchaseRequests.at(-1)!.id;
-    if (n === 6) continue;
-    s = D.reviewRequest(
-      s,
-      pid,
-      { qty: 10, reason: 'เติมให้ถึงเป้าหมายตัวอย่าง', person: manager, checked: true },
-      'manager',
-    );
-    if (n === 5) continue;
-    s = D.createOrder(s, pid, 'THB', manager, 'manager');
-    const id = s.purchaseOrders.at(-1)!.id;
-    orders.push(id);
-    s = D.saveOffer(
-      s,
-      id,
-      {
-        vendor: ['ร้านเส้นตัวอย่าง', 'ฟาร์มไข่ตัวอย่าง', 'ร้านหมูตัวอย่าง', 'ตลาดผักตัวอย่าง'][
-          n - 1
-        ]!,
-        packQty: 1,
-        packPrice: [50, 3, 150, 25][n - 1],
-        shipping: 0,
-        extra: 0,
-        discount: 0,
-        source: 'DEMO-QUOTE-' + n,
-        conditions: 'ข้อมูลสมมติ รวมภาษี ส่งที่ร้าน',
-        quotedAt: nowIso(),
-        person: manager,
-      },
-      'manager',
-    );
-    if (n === 4) continue;
-    s = D.selectOffer(
-      s,
-      id,
-      s.purchaseOrders.at(-1)!.offers[0]!.id,
-      'ตัวอย่างเลือกจากราคาและเวลาส่ง',
-      manager,
-      'manager',
-    );
-    s = D.submitOrder(s, id, manager, 'manager');
-    if (n === 3) continue;
-    s = D.decideOrder(s, id, 'approve', 'อนุมัติข้อมูลตัวอย่าง', owner, 'owner');
-    s = D.markOrdered(
-      s,
-      id,
-      { reference: 'DEMO-PO-' + n, person: manager, checked: true },
-      'manager',
-    );
-    s = D.saveReceipt(
-      s,
-      id,
-      {
-        reference: 'DEMO-DEL-' + n,
-        accepted: n === 1 ? 10 : 4,
-        rejected: n === 1 ? 0 : 1,
-        issueType: n === 1 ? 'none' : 'damaged',
-        note: n === 1 ? 'รับครบตามตัวอย่าง' : 'รับดี 4 เสียหาย 1 รอผู้ขายส่งทดแทน',
-        person: staff,
-      },
-      'staff',
-    );
-    s = D.confirmReceipt(
-      s,
-      s.receipts.at(-1)!.id,
-      { person: manager, checked: true, notCounted: true },
-      'manager',
-    );
-    if (n === 1) {
-      s = D.closeReceiving(
-        s,
-        id,
-        { person: manager, reason: 'รับครบ ปิดงานตัวอย่าง', checked: true },
-        'manager',
-      );
-      s = D.reviewLedger(s, iid, 'ตรวจรับครบตามเอกสารตัวอย่าง', manager, true, 'manager');
+/** The embedded POS text with a per-round, deterministic In stock column (first round keeps the original). */
+function roundCsv(rand: () => number, first: boolean): string {
+  const table = parseCsv(DEMO_POS_CSV);
+  const col = table[0].findIndex((h) => /^In stock \[/.test(h));
+  const track = table[0].indexOf('Track stock');
+  if (!first)
+    for (const row of table.slice(1)) {
+      if (row[track] !== 'Y') continue;
+      const base = Math.max(0, Number(row[col]) || 0);
+      const roll = rand();
+      row[col] = (roll < 0.12 ? 0 : Math.round(base * (0.3 + rand() * 1.2))).toFixed(3);
     }
-  }
-  s = D.addMovement(
-    s,
-    {
-      ingredientId: 'i-7',
-      kind: 'use',
-      qty: 1,
-      person: staff,
-      reason: 'เบิกชามสำหรับออเดอร์ตัวอย่าง',
-      reference: 'DEMO-USE-1',
-    },
-    'staff',
-  );
-  const statuses = ['confirmed', 'pending', 'draft', 'returned', 'cancelled'] as const;
-  for (const [index, status] of statuses.entries()) {
-    s = D.saveExpense(
-      s,
-      {
-        vendor: [
-          'ร้านเส้นตัวอย่าง',
-          'ฟาร์มไข่ตัวอย่าง',
-          'การไฟฟ้า (ตัวอย่าง)',
-          'ร้านอุปกรณ์ (ตัวอย่าง)',
-          'รายการบันทึกผิด (ตัวอย่าง)',
-        ][index]!,
-        date: day,
-        reference: 'DEMO-BILL-' + (index + 1),
-        amount: [500, 30, 890, 120, 60][index],
-        currency: 'THB',
-        category: index < 2 ? 'วัตถุดิบ' : 'อื่น ๆ',
-        funding: index === 3 ? 'personal' : 'shop',
-        payer: manager,
-        orderId: index < 2 ? orders[index]! : '',
-        note: 'ข้อมูลจำลองสำหรับทดลองหน้าจอและขั้นตอน ไม่ใช่ค่าใช้จ่ายจริง',
-        person: manager,
-        attachment: index === 0 ? demoProof : null,
-        noEvidenceReason: index === 0 ? '' : 'เอกสารตัวอย่าง ไม่มีการจ่ายเงินจริง',
-      },
-      'manager',
-    );
-    const id = s.expenses.at(-1)!.id;
-    if (status === 'confirmed' || status === 'pending' || status === 'returned')
-      s = D.submitExpense(s, id, manager, 'manager');
-    if (status === 'confirmed')
-      s = D.reviewExpense(
-        s,
-        id,
-        {
-          action: 'confirm',
-          person: owner,
-          note: 'รับรองข้อมูลสมมติสำหรับดูรายงาน',
-          checked: true,
-          exceptionsChecked: true,
-        },
-        'owner',
-      );
-    if (status === 'returned')
-      s = D.reviewExpense(
-        s,
-        id,
-        { action: 'return', person: owner, note: 'ตัวอย่างส่งกลับ: กรุณาทวนเลขอ้างอิง' },
-        'owner',
-      );
-    if (status === 'cancelled')
-      s = D.cancelExpense(s, id, { person: owner, note: 'ตัวอย่างยกเลิกรายการซ้ำ' }, 'owner');
-  }
-  D.validate(s);
-  return s;
+  return toCsv(table);
+}
+
+function build(): ShopState {
+  const rand = mulberry32(20261125);
+  let base = 0;
+  let tick = 0;
+  const clock = { now: () => new Date(base + 1000 * tick++), random: rand };
+  return withRuntime(clock, () => {
+    const at = (date: string, hour = 9) => { base = Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00+07:00`); tick = 0; };
+    at(DATES[0]);
+    let s: ShopState = { ...emptyShop(), demo: true, location: 'DALDAL.NOODLEHOUSE' };
+    s = setHome(s, { geo: DEMO_HOME }, ACTOR);
+    for (const v of VENDORS) s = addVendor(s, { name: v, geo: DEMO_GEO[v] }, ACTOR);
+    const vid = (name: string) => s.vendors.find((v) => v.name === name)!.id;
+
+    DATES.forEach((date, i) => {
+      const last = i === DATES.length - 1;
+      at(date);
+      s = createRound(s, { date }, ACTOR);
+      s = applyPosImport(s, date, parsePosExport(roundCsv(rand, i === 0)), `export_items_${date}.csv`, ACTOR);
+      if (i === 0)
+        for (const p of s.products.filter((x) => x.tracked)) {
+          const left = Math.max(0, Number(p.posRow[`In stock [${s.location}]`]) || 0);
+          s = saveProduct(s, { id: p.id, goal: Math.max(8, Math.ceil((left + 6) / 5) * 5), posUnit: 'ชิ้น', buyUnit: 'ชิ้น', ratio: 1,
+            defaultVendorId: vid(BY_CATEGORY[p.category] ?? FALLBACK_VENDOR) }, ACTOR);
+        }
+      if (last) return;
+      const rows = s.rounds[date].posImport!.rows;
+      const picks: { productId: string; qty: number }[] = [];
+      rows.forEach((row, k) => {
+        const p = s.products.find((x) => x.id === row.productId)!;
+        const q = planQty(s.rounds[date], p, row.left);
+        if (q > 0 && picks.length < 6 && (i + k) % 7 === 0) picks.push({ productId: p.id, qty: q });
+      });
+      if (picks.length === 0) picks.push({ productId: rows[0].productId, qty: 1 });
+      s = setPlanQty(s, { date, productId: picks[0].productId, qty: picks[0].qty }, ACTOR);
+      s = savePlan(s, { date }, ACTOR);
+      for (const pk of picks) {
+        const p = s.products.find((x) => x.id === pk.productId)!;
+        s = savePurchase(s, { date, productId: p.id, vendorId: p.defaultVendorId ?? vid(FALLBACK_VENDOR), qty: pk.qty,
+          amount: Math.max(100, Math.round(pk.qty * p.cost)), ...EVIDENCE }, ACTOR);
+      }
+      s = saveOpening(s, { date }, ACTOR);
+      s = recordExport(s, { date }, ACTOR);
+    });
+
+    at(DATES[DATES.length - 1], 10);
+    const mk = (title: string, payee: string, amount: number, due: string, purchaseRef?: { round: string; purchaseId: string }) => {
+      s = createRequest(s, { title, payee, amount, due, purchaseRef }, ACTOR);
+      return s.requests[s.requests.length - 1].id;
+    };
+    const pay = (id: string, date: string, fundId: FundId = 'working') => {
+      s = payRequest(s, { id, date, fundId, ...EVIDENCE }, ACTOR);
+    };
+    const gt1 = mk('ค่ากล่องและถุงใส่อาหาร', 'ร้านบรรจุภัณฑ์ตัวอย่าง', 20000, '2026-11-25');
+    s = approveRequest(s, { id: gt1 }, ACTOR);
+    mk('เปลี่ยนชั้นเก็บวัตถุดิบ', 'ร้านอุปกรณ์ครัว', 180000, '2026-11-30');
+    const gt3 = mk('ค่าของใช้ทำความสะอาด', 'ร้านค้าส่ง', 35000, '2026-11-20');
+    s = approveRequest(s, { id: gt3 }, ACTOR);
+    pay(gt3, '2026-11-21');
+
+    const fate = ['paid', 'returned', 'due', 'review', 'paid'] as const;
+    DATES.slice(1, 6).forEach((date, k) => {
+      const pu = s.rounds[date].purchases[0];
+      const name = s.products.find((p) => p.id === pu.productId)!.name;
+      const payee = s.vendors.find((v) => v.id === pu.vendorId)!.name;
+      const id = mk(`ซื้อ ${name}`, payee, pu.amount, date, { round: date, purchaseId: pu.id });
+      if (fate[k] === 'review') return;
+      if (fate[k] === 'returned') { s = returnRequest(s, { id, reason: 'แนบหลักฐานไม่ชัด ขอรูปใหม่' }, ACTOR); return; }
+      s = approveRequest(s, { id }, ACTOR);
+      if (fate[k] === 'paid') pay(id, date);
+    });
+
+    for (const [fundId, balance] of [['working', 245000], ['capital', 800000], ['profit', 360000]] as const)
+      s = adjustFund(s, { fundId, balance, from: s.funds.find((f) => f.id === fundId)!.balance, reason: 'ยอดตั้งต้นตัวอย่าง' }, ACTOR);
+    return s;
+  });
+}
+
+let cached: ShopState | null = null;
+/** Deterministic sample shop, built by running the real domain operations. */
+export function demoShop(): ShopState {
+  cached ??= build();
+  return structuredClone(cached);
 }

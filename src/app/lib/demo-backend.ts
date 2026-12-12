@@ -1,11 +1,11 @@
 /** Offline demo backend: the real API app running in this tab on a localStorage-backed store. */
-import { demoSeed } from '@/domain/demo';
+import { demoShop } from '@/domain';
 import { createApp } from '@/server/app';
 import { emptyMemoryData, memoryBackend, type MemoryData } from '@/server/memory';
 import { createApi } from './api';
 import { DEMO_PEOPLE, type DemoBackend, type DemoPerson } from './backend';
 
-const DEMO_KEY = 'daldal-v1-demo';
+const DEMO_KEY = 'daldal-v2-demo';
 
 interface Persisted {
   data: MemoryData;
@@ -71,11 +71,7 @@ export function demoBackend(): DemoBackend {
   async function ensureShop() {
     const owner = tokens.get('owner@demo.daldal')!;
     if (data.shops.length) return;
-    const initial = demoSeed({
-      owner: DEMO_PEOPLE[0].name,
-      manager: DEMO_PEOPLE[1].name,
-      staff: DEMO_PEOPLE[2].name,
-    });
+    const initial = demoShop();
     const shopId = await backend.deps.repo.bootstrap(
       owner.userId,
       'ดัลดัล นู้ดเดิล',

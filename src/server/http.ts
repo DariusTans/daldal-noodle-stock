@@ -13,6 +13,17 @@ export class HttpError extends Error {
   }
 }
 
+/** A failure reported by the receipt OCR provider. */
+export class OcrError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export const unauthorized = () => new HttpError(401, 'unauthorized', 'กรุณาเข้าสู่ระบบ');
 export const forbidden = (message = 'บทบาทนี้ทำรายการนี้ไม่ได้') =>
   new HttpError(403, 'forbidden', message);

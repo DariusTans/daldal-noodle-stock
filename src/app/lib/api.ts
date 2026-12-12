@@ -2,7 +2,8 @@
  * Typed client for the /api contract (src/server/app.ts). Works the same against the cloud
  * backend (fetch → Vercel) and the offline demo (in-browser app), via a Transport.
  */
-import type { DateRange, Report, ReportKind, Role, ShopState } from '@/domain';
+import type { ScannedBill, ShopState } from '@/domain';
+import type { Role } from '@/server/view';
 import type { ActionPayload, ActionType } from '@/server/actions';
 
 export type Transport = (req: Request) => Promise<Response>;
@@ -26,7 +27,7 @@ export class ApiError extends Error {
 export interface StateView {
   revision: number;
   role: Role;
-  redacted: boolean;
+  redacted: false;
   state: ShopState;
   replayed?: boolean;
   unchanged?: boolean;
@@ -48,15 +49,17 @@ export interface MemberInfo {
   active: boolean;
 }
 
-export type ShopTemplate = 'blank' | 'starter' | 'demo';
+export type ShopTemplate = 'blank' | 'demo';
 
 export function createApi(transport: Transport, uploader: Uploader) {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    // FormData sets its own multipart content-type (with boundary)
+    const form = body instanceof FormData;
     const res = await transport(
       new Request(new URL(path, location.origin), {
         method,
-        headers: body === undefined ? {} : { 'content-type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: body === undefined || form ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       }),
     );
     const type = res.headers.get('content-type') ?? '';
@@ -96,10 +99,6 @@ export function createApi(transport: Transport, uploader: Uploader) {
         baseRevision,
         idempotencyKey,
       }),
-    report: (shopId: string, range: Partial<DateRange>) =>
-      call<Report>('GET', '/api/report' + q({ shop: shopId, ...range })),
-    reportCsv: (shopId: string, range: Partial<DateRange>, kind: ReportKind) =>
-      call<string>('GET', '/api/report' + q({ shop: shopId, ...range, kind })),
     /** Hash → request signed upload → put the file. Returns the evidence id for saveExpense. */
     async uploadEvidence(shopId: string, file: File): Promise<string> {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -113,10 +112,22 @@ export function createApi(transport: Transport, uploader: Uploader) {
       if (r.upload) await uploader(r.path, r.upload.token, file);
       return r.evidenceId;
     },
+    /** Receipt OCR: send a (shrunk) bill photo, get the lines read from it. */
+    scanBill(shopId: string, file: Blob, name: string) {
+      const form = new FormData();
+      form.set('shopId', shopId);
+      form.set('file', file, name);
+      return call<{ bill: ScannedBill; pages: number }>('POST', '/api/bill-scan', form).catch((e) => {
+        // platform-level rejection (non-JSON body) falls back to the generic text: say something useful
+        if (e instanceof ApiError && e.code === 'error' && e.message === `ระบบตอบกลับ ${e.status}`) {
+          if (e.status === 504) throw new ApiError(504, e.code, 'อ่านบิลนานเกินไป ลองใหม่', e.body);
+          if (e.status === 413) throw new ApiError(413, e.code, 'รูปใหญ่เกินไป', e.body);
+        }
+        throw e;
+      });
+    },
     evidenceUrl: (shopId: string, id: string) =>
       call<{ url: string; name: string }>('GET', '/api/evidence' + q({ shop: shopId, id })),
-    importBackup: (shopId: string, backup: unknown, baseRevision: number) =>
-      call<StateView>('POST', '/api/import', { shopId, backup, baseRevision }),
     members: (shopId: string) =>
       call<{ members: MemberInfo[] }>('GET', '/api/members' + q({ shop: shopId })),
     invite: (shopId: string, body: { email: string; displayName: string; role: Role }) =>

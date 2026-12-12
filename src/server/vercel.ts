@@ -21,6 +21,7 @@ function instance() {
         process.env.SITE_URL ??
         (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined),
       allowShopCreation: process.env.ALLOW_SHOP_CREATION !== 'false',
+      iappApiKey: process.env.IAPP_API_KEY || undefined,
     }),
   );
   return app;

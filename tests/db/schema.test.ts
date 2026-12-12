@@ -69,6 +69,9 @@ async function commit(
   return r!.result;
 }
 
+/** Domain ops leave the revision to the server: bump it like postAction does. */
+const bump = (s: D.ShopState): D.ShopState => ({ ...s, revision: s.revision + 1 });
+
 const state = async (shop: string) =>
   (
     await db.query<{ revision: number; data: D.ShopState }>(
@@ -84,7 +87,7 @@ beforeAll(async () => {
       id,
       `${name}@daldal.test`,
     ]);
-  const seed = JSON.stringify(D.seed());
+  const seed = JSON.stringify(D.emptyShop());
   shopA = (
     await service<{ id: string }>(
       `select public.bootstrap_shop($1, 'ดัลดัล สาขา 1', 'เจ้าของ', $2::jsonb) as id`,
@@ -122,7 +125,7 @@ describe('migrations', () => {
     expect(a).toEqual([{ action: 'bootstrapShop' }]);
   });
 
-  it('rejects documents whose revision does not match, or that are not v6', async () => {
+  it('rejects documents whose revision does not match, or that are not v6/v7', async () => {
     await expect(
       db.query(
         `update public.shop_state set data = jsonb_set(data, '{revision}', '5') where shop_id = $1`,
@@ -141,11 +144,11 @@ describe('migrations', () => {
 describe('commit_shop_action (atomic write path)', () => {
   it('commits a domain operation, bumps the revision and writes audit', async () => {
     const before = await state(shopA);
-    const next = D.saveUnit(before.data, { name: 'ลัง', symbol: 'ลัง', type: 'จำนวน' }, 'manager');
+    const next = bump(D.addVendor(before.data, { name: 'ลัง' }, 'manager'));
     const r = await commit(shopA, users.manager, 'manager', before.revision, next);
     expect(r).toEqual({ status: 'committed', revision: before.revision + 1 });
     const after = await state(shopA);
-    expect(after.data.units.at(-1)!.name).toBe('ลัง');
+    expect(after.data.vendors.at(-1)!.name).toBe('ลัง');
     const { rows } = await db.query(
       `select actor_role, revision_before, revision_after from public.audit_log where shop_id = $1 order by id desc limit 1`,
       [shopA],
@@ -159,8 +162,8 @@ describe('commit_shop_action (atomic write path)', () => {
 
   it('a stale revision is a conflict and changes nothing (concurrent edits never overwrite)', async () => {
     const base = await state(shopA);
-    const mine = D.saveUnit(base.data, { name: 'กล่อง', symbol: 'กล่อง', type: 'จำนวน' }, 'owner');
-    const theirs = D.saveUnit(base.data, { name: 'โหล', symbol: 'โหล', type: 'จำนวน' }, 'manager');
+    const mine = bump(D.addVendor(base.data, { name: 'กล่อง' }, 'owner'));
+    const theirs = bump(D.addVendor(base.data, { name: 'โหล' }, 'manager'));
     expect((await commit(shopA, users.manager, 'manager', base.revision, theirs)).status).toBe(
       'committed',
     );
@@ -168,12 +171,12 @@ describe('commit_shop_action (atomic write path)', () => {
       status: 'conflict',
       revision: base.revision + 1,
     });
-    expect((await state(shopA)).data.units.map((u) => u.name)).not.toContain('กล่อง');
+    expect((await state(shopA)).data.vendors.map((u) => u.name)).not.toContain('กล่อง');
   });
 
   it('the same idempotency key is applied once and then replayed', async () => {
     const base = await state(shopA);
-    const next = D.toggle(base.data, 'i-2', 'manager');
+    const next = bump(D.addVendor(base.data, { name: 'ร้านซ้ำ' }, 'manager'));
     const key = 'retry-key-0001';
     expect((await commit(shopA, users.manager, 'manager', base.revision, next, key)).status).toBe(
       'committed',
@@ -187,7 +190,7 @@ describe('commit_shop_action (atomic write path)', () => {
 
   it('refuses actors who are not active members with that role', async () => {
     const base = await state(shopA);
-    const next = D.toggle(base.data, 'i-3', 'owner');
+    const next = bump(D.addVendor(base.data, { name: 'ร้านสาม' }, 'owner'));
     await expect(commit(shopA, users.staff, 'owner', base.revision, next)).rejects.toThrow(
       /not an active owner/,
     );

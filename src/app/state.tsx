@@ -5,18 +5,21 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { can, type Action, type ShopState } from '@/domain';
+import { toast as sonner } from 'sonner';
+import type { ShopState } from '@/domain';
 import type { ActionPayload, ActionType } from '@/server/actions';
 import { ApiError, type MemberInfo, type Membership, type StateView } from './lib/api';
+import { Toaster } from './components/ui/sonner';
 import { cloudConfigured, loadBackend, type Backend } from './lib/backend';
 
 // ── Backend (cloud | demo) ───────────────────────────────────────────
 type Mode = 'cloud' | 'demo';
-const MODE_KEY = 'daldal-v1-mode';
+const MODE_KEY = 'daldal-v2-mode';
 interface BackendCtx {
   backend: Backend;
   mode: Mode;
@@ -48,9 +51,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   );
   if (!backend)
     return (
-      <main>
-        <div className="empty">กำลังเริ่มระบบ…</div>
-      </main>
+      <main className="p-8 text-center text-muted-foreground">กำลังเริ่มระบบ…</main>
     );
   return (
     <BackendContext.Provider value={{ backend, mode, setMode }}>{children}</BackendContext.Provider>
@@ -82,26 +83,18 @@ type ToastTone = 'success' | 'warning' | 'error';
 const ToastContext = createContext<(message: string, tone?: ToastTone) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
-/** Legacy #toast: one message at a time, bottom centre. */
+/** Thin wrapper over sonner so pages keep calling useToast()(message, tone). */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [item, setItem] = useState<{ id: number; message: string; tone: ToastTone } | null>(null);
   const push = useCallback((message: string, tone: ToastTone = 'success') => {
-    const id = Date.now() + Math.random();
-    setItem({ id, message, tone });
-    setTimeout(() => setItem((x) => (x?.id === id ? null : x)), 4500);
+    if (tone === 'error') sonner.error(message);
+    else if (tone === 'warning') sonner.warning(message);
+    else sonner.success(message);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div
-        id="toast"
-        role="status"
-        aria-live="polite"
-        data-tone={item?.tone}
-        className={item ? 'show' : undefined}
-      >
-        {item?.message}
-      </div>
+      {/* bottom-right like the prototype; offsets keep toasts clear of the sticky action bar and the mobile bottom nav */}
+      <Toaster position="bottom-right" offset={{ bottom: 96, right: 24 }} mobileOffset={{ bottom: 141 }} />
     </ToastContext.Provider>
   );
 }
@@ -113,7 +106,6 @@ interface ShopCtx {
   view: StateView;
   state: ShopState;
   members: MemberInfo[];
-  can(action: Action): boolean;
 }
 const ShopContext = createContext<ShopCtx | null>(null);
 
@@ -151,7 +143,7 @@ export function ShopProvider({
   children: ReactNode;
 }) {
   const value = useMemo<ShopCtx>(
-    () => ({ shopId, me, view, state: view.state, members, can: (a) => can(me.role, a) }),
+    () => ({ shopId, me, view, state: view.state, members }),
     [shopId, me, view, members],
   );
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
@@ -178,14 +170,16 @@ export function useAction() {
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Serialise runs so rapid clicks queue up instead of racing on a stale revision (false 409).
+  const inflight = useRef(0);
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
 
-  const run = useCallback(
+  const runNow = useCallback(
     async <T extends ActionType>(
       type: T,
       payload: ActionPayload<T>,
       success?: string,
     ): Promise<boolean> => {
-      setPending(true);
       setError(null);
       const key = crypto.randomUUID();
       try {
@@ -218,11 +212,21 @@ export function useAction() {
         } else if (e instanceof ApiError) setError(e.message);
         else setError('เชื่อมต่อระบบไม่ได้ กรุณาตรวจอินเทอร์เน็ตแล้วลองใหม่');
         return false;
-      } finally {
-        setPending(false);
       }
     },
     [api, shopId, view.revision, me.userId, qc, toast],
+  );
+  const run = useCallback(
+    <T extends ActionType>(type: T, payload: ActionPayload<T>, success?: string): Promise<boolean> => {
+      inflight.current++;
+      setPending(true);
+      const next = chain.current.then(() => runNow(type, payload, success)).finally(() => {
+        if (--inflight.current === 0) setPending(false);
+      });
+      chain.current = next.catch(() => undefined);
+      return next;
+    },
+    [runNow],
   );
   return { run, pending, error, setError };
 }

@@ -1,4 +1,8 @@
-import { formatMinor, roles, type Currency, type Role } from '@/domain';
+import { formatBaht } from '@/domain';
+import type { Role } from '@/server/view';
+
+type Currency = string;
+const roles: Record<Role, string> = { owner: 'เจ้าของ', manager: 'ผู้จัดการ', staff: 'พนักงาน' };
 
 const TZ = 'Asia/Bangkok';
 
@@ -19,7 +23,11 @@ export const fmtDate = (iso: string | null | undefined) =>
       })
     : '—';
 
-export const fmtQty = (n: number | null | undefined, unit?: string) =>
+/** Short day for chart labels: "24 พ.ย." */
+export const fmtDay = (iso: string) =>
+  new Date(iso + 'T00:00:00+07:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: TZ });
+
+export const fmtQty =(n: number | null | undefined, unit?: string) =>
   n === null || n === undefined
     ? '—'
     : n.toLocaleString('th-TH', { maximumFractionDigits: 3 }) + (unit ? ' ' + unit : '');
@@ -27,7 +35,7 @@ export const fmtQty = (n: number | null | undefined, unit?: string) =>
 export const fmtMoney = (minor: number | null | undefined, currency: Currency | string = 'THB') =>
   minor === null || minor === undefined
     ? '—'
-    : formatMinor(minor) + ' ' + (currency === 'THB' ? 'บาท' : currency);
+    : formatBaht(minor) + ' ' + (currency === 'THB' ? 'บาท' : currency);
 
 /** Minor units → plain input string ("12.50"). */
 export const moneyInput = (minor: number) => (minor / 100).toFixed(2);

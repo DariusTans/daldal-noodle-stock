@@ -1,0 +1,1652 @@
+{
+  "version": 1,
+  "rev": 6,
+  "project": {
+    "name": "DALDAL v2",
+    "baseUrl": "http://localhost:5173",
+    "stack": [
+      "Vite 8",
+      "React 19",
+      "TypeScript",
+      "Supabase (local Docker)",
+      "Vercel Functions",
+      "TanStack Query",
+      "Tailwind + shadcn"
+    ],
+    "analyzedAt": "2026-12-02T09:30:00+07:00"
+  },
+  "features": [
+    {
+      "source": "ai",
+      "description": "Supabase Auth อีเมล+รหัสผ่าน หรือ magic link หน้าในร้านต้อง login",
+      "routes": [
+        "/login",
+        "/"
+      ],
+      "name": "เข้าสู่ระบบ / ออกจากระบบ",
+      "id": "F-001",
+      "createdAt": "2026-12-02T02:09:00.166Z"
+    },
+    {
+      "source": "ai",
+      "description": "ผู้ใช้ที่ยังไม่มีร้านสร้างร้าน (ว่าง/ข้อมูลตัวอย่าง) แล้วเป็น owner",
+      "routes": [
+        "/new-shop",
+        "POST /api/shops"
+      ],
+      "name": "สร้างร้านใหม่",
+      "id": "F-002",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    },
+    {
+      "source": "ai",
+      "description": "รับยอด POS CSV → แผนซื้อ → บันทึกของซื้อ+บิล → ยอดเปิดร้าน → ส่งออก CSV กลับ POS",
+      "routes": [
+        "/s/:shopId/stock",
+        "/s/:shopId/stock/:date"
+      ],
+      "name": "รอบเติมสต็อก",
+      "id": "F-003",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    },
+    {
+      "source": "ai",
+      "description": "สร้างคำขอ → ส่งกลับแก้/อนุมัติ → บันทึกจ่ายพร้อมหลักฐาน ตัดกองเงิน",
+      "routes": [
+        "/s/:shopId/money",
+        "/s/:shopId/money/requests/:id"
+      ],
+      "name": "คำขอจ่าย",
+      "id": "F-004",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    },
+    {
+      "source": "ai",
+      "description": "ยอดเงินหมุน เงินทุน กำไรสะสม ปรับยอดพร้อมเหตุผลและประวัติ",
+      "routes": [
+        "/s/:shopId/money/funds"
+      ],
+      "name": "กองเงิน",
+      "id": "F-005",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    },
+    {
+      "source": "ai",
+      "description": "การ์ดสรุป 4 ใบ กราฟ และลิงก์ไปตรวจคำขอ",
+      "routes": [
+        "/s/:shopId"
+      ],
+      "name": "ภาพรวม",
+      "id": "F-006",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    },
+    {
+      "source": "ai",
+      "description": "สินค้าและหน่วย, ร้านค้า, ผู้ใช้ (เชิญ/เปลี่ยนบทบาท/พัก เฉพาะ owner)",
+      "routes": [
+        "/s/:shopId/settings",
+        "/api/members"
+      ],
+      "name": "ตั้งค่าร้านและสมาชิก",
+      "id": "F-007",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    },
+    {
+      "source": "ai",
+      "description": "สมาชิกเห็นเฉพาะร้านตัวเอง API ตอบ 401/403 กับคนนอก",
+      "routes": [
+        "/api/state",
+        "/api/action",
+        "/api/members",
+        "/api/evidence"
+      ],
+      "name": "สิทธิ์และการแยกข้อมูลร้าน",
+      "id": "F-008",
+      "createdAt": "2026-12-02T02:09:00.167Z"
+    }
+  ],
+  "journeys": [
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "high",
+      "steps": [
+        "เปิด /login",
+        "กรอกอีเมลและรหัสผ่าน",
+        "กดเข้าสู่ระบบ"
+      ],
+      "expected": "เข้า /s/<ร้าน> เห็นเมนูหลัก 4 เมนูและการ์ดภาพรวม ไม่มี error",
+      "featureId": "F-001",
+      "title": "เจ้าของร้าน login ด้วยอีเมลและรหัสผ่านแล้วเข้าหน้าภาพรวมของร้านตัวเอง",
+      "id": "J-001",
+      "createdAt": "2026-12-02T02:09:18.501Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "high",
+      "steps": [
+        "login",
+        "เปิดเมนูผู้ใช้ กดออกจากระบบ",
+        "เปิด URL ร้านเดิม"
+      ],
+      "expected": "ถูกพาไปหน้า login และไม่เห็นข้อมูลร้าน",
+      "featureId": "F-001",
+      "title": "ออกจากระบบแล้วเปิด URL ร้านเดิมไม่ได้",
+      "id": "J-002",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี negative: การออกจากระบบไม่มีข้อมูลให้กรอกผิด (token เดิมยังใช้ได้จนหมดอายุตามแบบ JWT ของ Supabase จึงไม่ทดสอบ)",
+      "updatedAt": "2026-12-02T02:18:14.635Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "medium",
+      "steps": [
+        "login บัญชีใหม่",
+        "ถูกพาไป /new-shop",
+        "กรอกชื่อร้านและชื่อตัวเอง",
+        "กดสร้างร้าน"
+      ],
+      "expected": "เข้าร้านใหม่ เมนูผู้ใช้แสดงชื่อและบทบาทเจ้าของ",
+      "featureId": "F-002",
+      "title": "ผู้ใช้ใหม่ที่ยังไม่มีร้านสร้างร้านว่างแล้วเข้าร้านในบทบาทเจ้าของ",
+      "id": "J-003",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "high",
+      "steps": [
+        "สร้างรอบ",
+        "อัปโหลดไฟล์ POS",
+        "กำหนดจำนวนซื้อ บันทึกแผน",
+        "กรอกของที่ซื้อพร้อมรูปบิล",
+        "บันทึกยอดเปิดร้าน",
+        "ส่งออก CSV"
+      ],
+      "expected": "ได้ไฟล์ daldal-opening-stock-<วันที่>.csv ไม่มี BOM หัวคอลัมน์ตรงแม่แบบ รอบขึ้นสถานะส่งออกแล้ว",
+      "featureId": "F-003",
+      "title": "ทำรอบเติมสต็อกครบ: รับยอด POS → แผนซื้อ → บันทึกบิล → ยอดเปิดร้าน → ดาวน์โหลด CSV",
+      "id": "J-004",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี permission ในร้าน: ตาม README งานธุรกิจไม่แยกบทบาท การกันคนนอกร้านทดสอบใน J-010",
+      "updatedAt": "2026-12-02T02:18:14.636Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "high",
+      "steps": [
+        "สร้างคำขอจ่าย",
+        "เปิดรายการ อนุมัติ",
+        "บันทึกจ่ายจากกองเงินหมุน แนบหลักฐาน",
+        "ดูกองเงิน"
+      ],
+      "expected": "คำขอสถานะเสร็จสิ้น กองเงินหมุนลดลงเท่ายอดจ่าย",
+      "featureId": "F-004",
+      "title": "สร้างคำขอจ่าย → อนุมัติ → บันทึกจ่ายพร้อมหลักฐาน แล้วกองเงินลดลงตรงยอด",
+      "id": "J-005",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี permission ในร้าน: สมาชิกทุกบทบาทอนุมัติ/จ่ายได้ตามสเปก การกันคนนอกร้านทดสอบใน J-010",
+      "updatedAt": "2026-12-02T02:18:14.636Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "medium",
+      "steps": [
+        "เปิดแท็บกองเงิน",
+        "กดปรับยอด กรอกยอดใหม่และเหตุผล",
+        "บันทึก"
+      ],
+      "expected": "ยอดการ์ดเปลี่ยน และประวัติการปรับยอดแสดงเหตุผล",
+      "featureId": "F-005",
+      "title": "ปรับยอดกองเงินพร้อมเหตุผลแล้วเห็นในประวัติ",
+      "id": "J-006",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี permission ในร้าน: ตามสเปกสมาชิกทุกบทบาทปรับยอดได้ การกันคนนอกร้านทดสอบใน J-010",
+      "updatedAt": "2026-12-02T02:18:14.636Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "low",
+      "steps": [
+        "เปิดหน้าภาพรวม",
+        "กดตรวจคำขอ"
+      ],
+      "expected": "เห็นการ์ด 4 ใบและกราฟ กดแล้วไปหน้าคำขอจ่ายที่กรองรออนุมัติ",
+      "featureId": "F-006",
+      "title": "ดูภาพรวมแล้วกดไปตรวจคำขอที่รออนุมัติ",
+      "id": "J-007",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี network: หน้าอ่านอย่างเดียว ไม่มีฟอร์มส่งข้อมูล",
+      "updatedAt": "2026-12-02T02:18:14.636Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "medium",
+      "steps": [
+        "เปิดตั้งค่า แก้สินค้า",
+        "เพิ่มร้านค้า"
+      ],
+      "expected": "ค่าใหม่แสดงในตาราง",
+      "featureId": "F-007",
+      "title": "แก้เป้าหมายสต็อกสินค้าและเพิ่มร้านค้าใหม่",
+      "id": "J-008",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี permission ในร้าน: ตั้งค่าสินค้า/ร้านค้าทำได้ทุกบทบาทตามสเปก",
+      "updatedAt": "2026-12-02T02:18:14.636Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "high",
+      "steps": [
+        "เจ้าของเปิดแท็บผู้ใช้ เชิญสมาชิก",
+        "พนักงานเปิดแท็บผู้ใช้"
+      ],
+      "expected": "สมาชิกใหม่อยู่ในตาราง พนักงานไม่เห็นปุ่มเชิญและ API ตอบ 403",
+      "featureId": "F-007",
+      "title": "เจ้าของเชิญสมาชิกได้ แต่พนักงานจัดการสมาชิกไม่ได้",
+      "id": "J-009",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "lastRunId": "R-001"
+    },
+    {
+      "createdBy": "ai",
+      "status": "tested",
+      "priority": "high",
+      "steps": [
+        "คนนอก login",
+        "เปิด URL ร้าน A",
+        "เรียก /api/state, /api/action ของร้าน A"
+      ],
+      "expected": "ถูกพาออกจากร้าน A ไม่เห็นข้อมูล API ตอบ 403/401",
+      "featureId": "F-008",
+      "title": "คนนอกเปิดร้านของคนอื่นไม่ได้ ทั้งหน้าเว็บและ API",
+      "id": "J-010",
+      "createdAt": "2026-12-02T02:09:18.502Z",
+      "notes": "ไม่มี happy/edge แยก: journey นี้คือการกันสิทธิ์ทั้งหมด",
+      "updatedAt": "2026-12-02T02:18:14.636Z",
+      "lastRunId": "R-001"
+    }
+  ],
+  "testCases": [
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-001",
+      "title": "เจ้าของ login แล้วเข้าหน้าภาพรวมของร้านตัวเอง ไม่มี error ในหน้า",
+      "id": "TC-001",
+      "createdAt": "2026-12-02T02:18:00.741Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-001",
+      "title": "รหัสผ่านผิดต้องเห็นข้อความแจ้งและยังอยู่หน้า login",
+      "id": "TC-002",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-001",
+      "title": "อีเมลตัวพิมพ์ใหญ่และมีช่องว่างหน้าหลังยัง login ได้",
+      "id": "TC-003",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "permission",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-001",
+      "title": "ยังไม่ login เปิดหน้าในร้านต้องถูกพาไปหน้า login",
+      "id": "TC-004",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-001",
+      "title": "เน็ตหลุดตอนกดเข้าสู่ระบบต้องเห็นข้อความ และกดใหม่ได้",
+      "id": "TC-005",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-002",
+      "title": "ออกจากระบบแล้วเปิด URL ร้านเดิมต้องกลับไปหน้า login",
+      "id": "TC-006",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-002",
+      "title": "ออกจากระบบแล้วกด back ต้องไม่เห็นข้อมูลร้าน",
+      "id": "TC-007",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "permission",
+      "specFile": "tests/app-test-kit/F-001-auth.spec.ts",
+      "journeyId": "J-002",
+      "title": "เรียก API ร้านโดยไม่มี token ต้องได้ 401",
+      "id": "TC-008",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-001"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-002-new-shop.spec.ts",
+      "journeyId": "J-003",
+      "title": "ผู้ใช้ใหม่สร้างร้านว่างแล้วเข้าร้านในบทบาทเจ้าของ",
+      "id": "TC-009",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-002"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-002-new-shop.spec.ts",
+      "journeyId": "J-003",
+      "title": "เว้นชื่อร้านว่างต้องสร้างร้านไม่ได้",
+      "id": "TC-010",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-002"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-002-new-shop.spec.ts",
+      "journeyId": "J-003",
+      "title": "ชื่อร้านภาษาไทยมีวรรณยุกต์ซ้อน + emoji แสดงถูกต้อง",
+      "id": "TC-011",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-002"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-002-new-shop.spec.ts",
+      "journeyId": "J-003",
+      "title": "API สร้างร้านตอบ 500 ต้องเห็นข้อความและกดใหม่ได้",
+      "id": "TC-012",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-002"
+    },
+    {
+      "type": "permission",
+      "specFile": "tests/app-test-kit/F-002-new-shop.spec.ts",
+      "journeyId": "J-003",
+      "title": "ยังไม่ login เปิด /new-shop ต้องถูกพาไปหน้า login",
+      "id": "TC-013",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-002"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-003-stock.spec.ts",
+      "journeyId": "J-004",
+      "title": "ทำรอบครบตั้งแต่รับยอด POS จนดาวน์โหลด CSV ยอดเปิดร้าน",
+      "id": "TC-014",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-003"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-003-stock.spec.ts",
+      "journeyId": "J-004",
+      "title": "ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ",
+      "id": "TC-015",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-003"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-003-stock.spec.ts",
+      "journeyId": "J-004",
+      "title": "สร้างรอบวันที่ซ้ำต้องเห็นข้อความว่ามีรอบนี้แล้ว",
+      "id": "TC-016",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-003"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-003-stock.spec.ts",
+      "journeyId": "J-004",
+      "title": "จำนวนแผนซื้อติดลบต้องเห็นข้อความเตือนและไม่บันทึก",
+      "id": "TC-017",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-003"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-003-stock.spec.ts",
+      "journeyId": "J-004",
+      "title": "เน็ตหลุดตอนบันทึกแผนต้องเห็นข้อความ แล้วบันทึกใหม่ได้",
+      "id": "TC-018",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-003"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-004-requests.spec.ts",
+      "journeyId": "J-005",
+      "title": "สร้างคำขอ อนุมัติ บันทึกจ่าย แล้วกองเงินหมุนลดลงตรงยอด",
+      "id": "TC-019",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-004"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-004-requests.spec.ts",
+      "journeyId": "J-005",
+      "title": "ยอดเงิน 0 หรือไม่กรอกชื่อรายการต้องเห็นข้อความเตือน",
+      "id": "TC-020",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-004"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-004-requests.spec.ts",
+      "journeyId": "J-005",
+      "title": "กดส่งพิจารณา 2 ครั้งเร็วๆ ต้องได้คำขอเดียว",
+      "id": "TC-021",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-004"
+    },
+    {
+      "type": "security",
+      "specFile": "tests/app-test-kit/F-004-requests.spec.ts",
+      "journeyId": "J-005",
+      "title": "ใส่ <script> ในชื่อรายการต้องแสดงเป็นข้อความ ไม่รันโค้ด",
+      "id": "TC-022",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-004"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-004-requests.spec.ts",
+      "journeyId": "J-005",
+      "title": "API ตอบ 500 ตอนอนุมัติต้องเห็นข้อความและสถานะยังรออนุมัติ",
+      "id": "TC-023",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-004"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-005-funds.spec.ts",
+      "journeyId": "J-006",
+      "title": "ปรับยอดกองเงินหมุนพร้อมเหตุผลแล้วเห็นในประวัติ",
+      "id": "TC-024",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-005"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-005-funds.spec.ts",
+      "journeyId": "J-006",
+      "title": "ไม่ใส่เหตุผลต้องปรับยอดไม่ได้",
+      "id": "TC-025",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-005"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-005-funds.spec.ts",
+      "journeyId": "J-006",
+      "title": "ยอดเปลี่ยนจากอีกแท็บระหว่างปรับยอดต้องเห็นข้อความให้เปิดใหม่",
+      "id": "TC-026",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-005"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-005-funds.spec.ts",
+      "journeyId": "J-006",
+      "title": "เน็ตหลุดตอนบันทึกยอดต้องเห็นข้อความและยอดไม่เปลี่ยน",
+      "id": "TC-027",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-005"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-006-overview.spec.ts",
+      "journeyId": "J-007",
+      "title": "ภาพรวมแสดงการ์ด 4 ใบและกราฟ กดตรวจคำขอแล้วกรองรออนุมัติ",
+      "id": "TC-028",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-006"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-006-overview.spec.ts",
+      "journeyId": "J-007",
+      "title": "ร้านว่างไม่มีข้อมูล หน้าภาพรวมยังแสดงได้ไม่พัง",
+      "id": "TC-029",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-006"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-006-overview.spec.ts",
+      "journeyId": "J-007",
+      "title": "เปิด URL ร้านที่ไม่มีอยู่ต้องไม่ค้างและไม่แสดงข้อมูลร้านอื่น",
+      "id": "TC-030",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-006"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-008",
+      "title": "แก้เป้าหมายสต็อกและเพิ่มร้านค้าใหม่แล้วเห็นในตาราง",
+      "id": "TC-031",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-008",
+      "title": "เป้าหมายสต็อกติดลบต้องเห็นข้อความเตือน",
+      "id": "TC-032",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-008",
+      "title": "เพิ่มร้านค้าชื่อซ้ำ (ต่างตัวพิมพ์) ต้องถูกปฏิเสธ",
+      "id": "TC-033",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-008",
+      "title": "API ตอบ 500 ตอนเพิ่มร้านค้าต้องเห็นข้อความ",
+      "id": "TC-034",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "happy",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-009",
+      "title": "เจ้าของเชิญสมาชิกใหม่แล้วเห็นในตารางผู้ใช้",
+      "id": "TC-035",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-009",
+      "title": "เชิญด้วยอีเมลผิดรูปแบบต้องไม่สำเร็จ",
+      "id": "TC-036",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "edge",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-009",
+      "title": "เจ้าของเปลี่ยนบทบาทหรือพักบัญชีตัวเองไม่ได้",
+      "id": "TC-037",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "permission",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-009",
+      "title": "พนักงานไม่เห็นปุ่มเชิญ และ API เชิญ/แก้สมาชิกตอบ 403",
+      "id": "TC-038",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "network",
+      "specFile": "tests/app-test-kit/F-007-settings.spec.ts",
+      "journeyId": "J-009",
+      "title": "API ตอบ 500 ตอนเชิญต้องเห็นข้อความและยังอยู่ในฟอร์ม",
+      "id": "TC-039",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-007"
+    },
+    {
+      "type": "permission",
+      "specFile": "tests/app-test-kit/F-008-isolation.spec.ts",
+      "journeyId": "J-010",
+      "title": "คนนอกเปิด URL ร้าน A ต้องไม่เห็นข้อมูลร้าน A",
+      "id": "TC-040",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-008"
+    },
+    {
+      "type": "permission",
+      "specFile": "tests/app-test-kit/F-008-isolation.spec.ts",
+      "journeyId": "J-010",
+      "title": "คนนอกเรียก API state/action/members/evidence ของร้าน A ต้องได้ 403",
+      "id": "TC-041",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-008"
+    },
+    {
+      "type": "negative",
+      "specFile": "tests/app-test-kit/F-008-isolation.spec.ts",
+      "journeyId": "J-010",
+      "title": "สมาชิกที่ถูกพักเข้าร้านไม่ได้อีก",
+      "id": "TC-042",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-008"
+    },
+    {
+      "type": "security",
+      "specFile": "tests/app-test-kit/F-008-isolation.spec.ts",
+      "journeyId": "J-010",
+      "title": "ไฟล์ JavaScript หน้าเว็บไม่มี service role key",
+      "id": "TC-043",
+      "createdAt": "2026-12-02T02:18:00.742Z",
+      "featureId": "F-008"
+    }
+  ],
+  "runs": [
+    {
+      "id": "R-001",
+      "startedAt": "2026-12-02T06:42:26.036Z",
+      "finishedAt": "2026-12-02T06:44:21.423Z",
+      "baseUrl": "http://localhost:5173",
+      "note": "รอบแรก v2 (cloud mode, Supabase local)",
+      "summary": {
+        "total": 43,
+        "passed": 43,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0,
+        "unverified": 0,
+        "screenshots": 73,
+        "unmatched": 0,
+        "durationMs": 115387
+      },
+      "results": [
+        {
+          "testCaseId": "TC-001",
+          "title": "TC-001 | เจ้าของ login แล้วเข้าหน้าภาพรวมของร้านตัวเอง ไม่มี error ในหน้า",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1399,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-001-01.png",
+              "label": "กรอกอีเมลเจ้าของร้านและรหัสผ่านแล้ว ก่อนกดเข้าสู่ระบบ",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-001-02.png",
+              "label": "เข้าหน้าภาพรวมร้าน A เห็นชื่อร้านที่หัวเว็บ เมนู 4 เมนู และการ์ดกองเงินร้าน",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-002",
+          "title": "TC-002 | รหัสผ่านผิดต้องเห็นข้อความแจ้งและยังอยู่หน้า login",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1018,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-002-01.png",
+              "label": "รหัสผ่านผิด เห็นข้อความแจ้งใต้ฟอร์ม และยังอยู่หน้า login",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-003",
+          "title": "TC-003 | อีเมลตัวพิมพ์ใหญ่และมีช่องว่างหน้าหลังยัง login ได้",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1099,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-003-01.png",
+              "label": "login ด้วยอีเมลตัวพิมพ์ใหญ่ + ช่องว่างได้ เข้าร้าน A",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-004",
+          "title": "TC-004 | ยังไม่ login เปิดหน้าในร้านต้องถูกพาไปหน้า login",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 787,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-004-01.png",
+              "label": "ไม่ได้ login เปิดหน้าเงินร้านของร้าน A แล้วถูกพาไปหน้า login ไม่เห็นชื่อร้าน",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-005",
+          "title": "TC-005 | เน็ตหลุดตอนกดเข้าสู่ระบบต้องเห็นข้อความ และกดใหม่ได้",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1369,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-005-01.png",
+              "label": "เน็ตหลุด เห็นข้อความ error ใต้ฟอร์ม และปุ่มเข้าสู่ระบบกดได้อีก",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-005-02.png",
+              "label": "เน็ตกลับมาแล้วกดใหม่ เข้าร้าน A ได้",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-006",
+          "title": "TC-006 | ออกจากระบบแล้วเปิด URL ร้านเดิมต้องกลับไปหน้า login",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1966,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-006-01.png",
+              "label": "login แล้วอยู่ในร้าน A ก่อนออกจากระบบ",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-006-02.png",
+              "label": "ออกจากระบบแล้วเปิด URL ร้าน A ถูกพากลับหน้า login ไม่เห็นข้อมูลร้าน",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-007",
+          "title": "TC-007 | ออกจากระบบแล้วกด back ต้องไม่เห็นข้อมูลร้าน",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1258,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-007-01.png",
+              "label": "ออกจากระบบแล้วกด back ยังอยู่หน้า login ไม่เห็นเมนูหรือข้อมูลร้าน",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-008",
+          "title": "TC-008 | เรียก API ร้านโดยไม่มี token ต้องได้ 401",
+          "file": "F-001-auth.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 251,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-008-01.png",
+              "label": "ทุก API ของร้าน A ตอบ 401 เมื่อไม่มี token",
+              "url": "about:blank",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-009",
+          "title": "TC-009 | ผู้ใช้ใหม่สร้างร้านว่างแล้วเข้าร้านในบทบาทเจ้าของ",
+          "file": "F-002-new-shop.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1312,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-009-01.png",
+              "label": "ผู้ใช้ใหม่ถูกพามาหน้าสร้างร้าน กรอกชื่อร้านและชื่อตัวเองแล้ว",
+              "url": "http://localhost:5173/new-shop",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-009-02.png",
+              "label": "เข้าร้านใหม่แล้ว เมนูผู้ใช้แสดงชื่อ สมชาย ทดสอบ บทบาทเจ้าของ",
+              "url": "http://localhost:5173/s/d205f680-0f11-43b0-a246-9a17df3b3acc",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-010",
+          "title": "TC-010 | เว้นชื่อร้านว่างต้องสร้างร้านไม่ได้",
+          "file": "F-002-new-shop.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1355,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-010-01.png",
+              "label": "ชื่อร้านเป็นช่องว่าง เห็นข้อความแจ้ง ยังอยู่หน้าสร้างร้าน และไม่มีร้านถูกสร้าง",
+              "url": "http://localhost:5173/new-shop",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-011",
+          "title": "TC-011 | ชื่อร้านภาษาไทยมีวรรณยุกต์ซ้อน + emoji แสดงถูกต้อง",
+          "file": "F-002-new-shop.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1693,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-011-01.png",
+              "label": "ชื่อร้านภาษาไทย+วรรณยุกต์+emoji และชื่อผู้ใช้ emoji แสดงครบที่หัวเว็บและเมนูผู้ใช้",
+              "url": "http://localhost:5173/s/b564c42a-63ae-4c8c-b801-5cd9bb60d455",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-012",
+          "title": "TC-012 | API สร้างร้านตอบ 500 ต้องเห็นข้อความและกดใหม่ได้",
+          "file": "F-002-new-shop.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1729,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-012-01.png",
+              "label": "API ตอบ 500 เห็นข้อความ ระบบขัดข้อง และปุ่มสร้างร้านกดได้อีก",
+              "url": "http://localhost:5173/new-shop",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-012-02.png",
+              "label": "ระบบกลับมาแล้วกดสร้างร้านอีกครั้ง เข้าร้านใหม่ได้",
+              "url": "http://localhost:5173/s/3e3c8675-3d37-4702-b470-25674ef39be0",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-013",
+          "title": "TC-013 | ยังไม่ login เปิด /new-shop ต้องถูกพาไปหน้า login",
+          "file": "F-002-new-shop.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1067,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-013-01.png",
+              "label": "ไม่ได้ login เปิด /new-shop ถูกพาไปหน้า login ไม่เห็นฟอร์มสร้างร้าน",
+              "url": "http://localhost:5173/login",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-014",
+          "title": "TC-014 | ทำรอบครบตั้งแต่รับยอด POS จนดาวน์โหลด CSV ยอดเปิดร้าน",
+          "file": "F-003-stock.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 7653,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-014-01.png",
+              "label": "รับยอด POS แล้ว เห็นตารางแผนซื้อพร้อมปุ่ม ซื้อ N ต่อสินค้า",
+              "url": "http://localhost:5173/s/62b807dc-9581-4f11-9beb-2937a369c2c8/stock/2030-02-03",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-014-02.png",
+              "label": "กรอกของที่ซื้อจริง 3 หน่วย ยอดบิล 150 บาท แนบรูปบิลแล้ว ก่อนยืนยัน",
+              "url": "http://localhost:5173/s/62b807dc-9581-4f11-9beb-2937a369c2c8/stock/2030-02-03",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-014-03.png",
+              "label": "ดาวน์โหลด daldal-opening-stock-2030-02-03.csv ได้ (ไม่มี BOM หัวคอลัมน์ตรงแม่แบบ) และรอบขึ้นสถานะ ส่งออกแล้ว",
+              "url": "http://localhost:5173/s/62b807dc-9581-4f11-9beb-2937a369c2c8/stock",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-015",
+          "title": "TC-015 | ไฟล์ POS ของสาขาอื่นต้องถูกปฏิเสธพร้อมข้อความ",
+          "file": "F-003-stock.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2551,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-015-01.png",
+              "label": "ไฟล์ POS สาขา OTHER.BRANCH ถูกปฏิเสธ เห็นข้อความ ไม่ตรงกับร้าน DALDAL.NOODLEHOUSE",
+              "url": "http://localhost:5173/s/297e9524-8445-471b-b586-f9288043dec4/stock/2030-02-13",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-016",
+          "title": "TC-016 | สร้างรอบวันที่ซ้ำต้องเห็นข้อความว่ามีรอบนี้แล้ว",
+          "file": "F-003-stock.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2846,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-016-01.png",
+              "label": "สร้างรอบ 2030-02-15 ซ้ำ เห็นข้อความ มีรอบของวันที่นี้แล้ว ในหน้าต่างสร้างรอบ",
+              "url": "http://localhost:5173/s/b79c7d56-b132-416b-bca0-06f131e96298/stock",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-016-02.png",
+              "label": "ปิดหน้าต่างแล้ว รายการรอบยังมี 11 รอบเท่าเดิม ไม่มีรอบซ้ำเพิ่ม",
+              "url": "http://localhost:5173/s/b79c7d56-b132-416b-bca0-06f131e96298/stock",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-017",
+          "title": "TC-017 | จำนวนแผนซื้อติดลบต้องเห็นข้อความเตือนและไม่บันทึก",
+          "file": "F-003-stock.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 4920,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-017-01.png",
+              "label": "กรอกจำนวนแผนซื้อ -3 เห็นข้อความ จำนวนต้องไม่ติดลบ",
+              "url": "http://localhost:5173/s/e80806d2-fe78-474d-8446-b4fb570940ab/stock/2030-02-20",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-017-02.png",
+              "label": "ปิดหน้าต่างแล้ว แผนซื้อแถวแรกยังเป็น \"ซื้อ 9\" ไม่ถูกเปลี่ยนเป็นค่าติดลบ",
+              "url": "http://localhost:5173/s/e80806d2-fe78-474d-8446-b4fb570940ab/stock/2030-02-20",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-018",
+          "title": "TC-018 | เน็ตหลุดตอนบันทึกแผนต้องเห็นข้อความ แล้วบันทึกใหม่ได้",
+          "file": "F-003-stock.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 6654,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-018-01.png",
+              "label": "เน็ตหลุดตอนบันทึกแผน เห็นข้อความ เชื่อมต่อระบบไม่ได้ และปุ่มบันทึกแผนกดได้อีก",
+              "url": "http://localhost:5173/s/e223c26f-8fca-42e2-857c-19b82d27ab66/stock/2030-02-26",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-018-02.png",
+              "label": "เน็ตกลับมาแล้วกดบันทึกแผนอีกครั้ง เห็นข้อความ บันทึกแผนแล้ว",
+              "url": "http://localhost:5173/s/e223c26f-8fca-42e2-857c-19b82d27ab66/stock/2030-02-26",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-019",
+          "title": "TC-019 | สร้างคำขอ อนุมัติ บันทึกจ่าย แล้วกองเงินหมุนลดลงตรงยอด",
+          "file": "F-004-requests.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 3952,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-019-01.png",
+              "label": "สร้างคำขอ \"ค่าน้ำแข็ง ATK mx5remzr\" 123.45 บาท แล้วเห็นในตารางสถานะ รออนุมัติ",
+              "url": "http://localhost:5173/s/75cd6f4b-923e-40d6-983a-c9728ecc30e4/money",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-019-02.png",
+              "label": "บันทึกจ่ายแล้ว คำขอสถานะ จ่ายแล้ว ผู้ทำต่อ เสร็จสิ้น เห็นหลักฐาน bill.png",
+              "url": "http://localhost:5173/s/75cd6f4b-923e-40d6-983a-c9728ecc30e4/money/requests/rq-mx5ren7u-k2y3sz8",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-019-03.png",
+              "label": "กองเงินหมุนลดจาก 2,450.00 เหลือ 2,326.55 บาท (ลดลง 123.45 ตรงยอดจ่าย)",
+              "url": "http://localhost:5173/s/75cd6f4b-923e-40d6-983a-c9728ecc30e4/money/funds",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-020",
+          "title": "TC-020 | ยอดเงิน 0 หรือไม่กรอกชื่อรายการต้องเห็นข้อความเตือน",
+          "file": "F-004-requests.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2337,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-020-01.png",
+              "label": "ไม่กรอกชื่อรายการ เห็นข้อความ ต้องระบุชื่อรายการ",
+              "url": "http://localhost:5173/s/cf0e7dc3-a27f-4996-8a0f-636530cdc6c2/money",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-020-02.png",
+              "label": "ยอดเงิน -20 เห็นข้อความ ยอดเงินต้องมากกว่า 0 ในฟอร์ม",
+              "url": "http://localhost:5173/s/cf0e7dc3-a27f-4996-8a0f-636530cdc6c2/money",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-020-03.png",
+              "label": "ปิดฟอร์มแล้ว ไม่มีคำขอที่ไม่ถูกต้องเพิ่มเข้าตาราง",
+              "url": "http://localhost:5173/s/cf0e7dc3-a27f-4996-8a0f-636530cdc6c2/money",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-021",
+          "title": "TC-021 | กดส่งพิจารณา 2 ครั้งเร็วๆ ต้องได้คำขอเดียว",
+          "file": "F-004-requests.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2623,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-021-01.png",
+              "label": "ดับเบิลคลิกส่งพิจารณา หลังรีเฟรชมีคำขอ \"กดซ้ำ ATK mx5rerkh\" แถวเดียว",
+              "url": "http://localhost:5173/s/2e5b2959-9d3d-4c03-adae-fa29c7dffacf/money",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-022",
+          "title": "TC-022 | ใส่ <script> ในชื่อรายการต้องแสดงเป็นข้อความ ไม่รันโค้ด",
+          "file": "F-004-requests.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2305,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-022-01.png",
+              "label": "ชื่อรายการที่มี <img onerror> และ <script> แสดงเป็นตัวอักษรในหน้ารายละเอียด ไม่รันโค้ด",
+              "url": "http://localhost:5173/s/6b74c186-723a-4164-947a-936cf330edca/money/requests/rq-mx5retv7-uzqyf68",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-023",
+          "title": "TC-023 | API ตอบ 500 ตอนอนุมัติต้องเห็นข้อความและสถานะยังรออนุมัติ",
+          "file": "F-004-requests.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2893,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-023-01.png",
+              "label": "API ตอบ 500 ตอนยืนยันอนุมัติ เห็นข้อความ ระบบขัดข้อง และปุ่มยังกดได้",
+              "url": "http://localhost:5173/s/20ad20ff-2fe0-41c6-999f-76650df5fa4f/money/requests/rq-mx5revlm-89ols5u",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-023-02.png",
+              "label": "รีเฟรชแล้วคำขอยังสถานะ รออนุมัติ ไม่ถูกเปลี่ยนครึ่งๆ กลางๆ",
+              "url": "http://localhost:5173/s/20ad20ff-2fe0-41c6-999f-76650df5fa4f/money/requests/rq-mx5revlm-89ols5u",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-024",
+          "title": "TC-024 | ปรับยอดกองเงินหมุนพร้อมเหตุผลแล้วเห็นในประวัติ",
+          "file": "F-005-funds.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2595,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-024-01.png",
+              "label": "เปิดหน้าต่างปรับยอดกองเงินหมุน กรอกยอดใหม่ 2500.50 และเหตุผลแล้ว",
+              "url": "http://localhost:5173/s/db164aa1-7647-4827-b7aa-0843e99216cd/money/funds",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-024-02.png",
+              "label": "การ์ดกองเงินหมุนเป็น 2,500.50 และประวัติแสดง 2,450.00 → 2,500.50 พร้อมเหตุผลและชื่อผู้ทำ",
+              "url": "http://localhost:5173/s/db164aa1-7647-4827-b7aa-0843e99216cd/money/funds",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-025",
+          "title": "TC-025 | ไม่ใส่เหตุผลต้องปรับยอดไม่ได้",
+          "file": "F-005-funds.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2355,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-025-01.png",
+              "label": "เหตุผลเป็นช่องว่าง เห็นข้อความ ต้องระบุเหตุผลที่ปรับยอด",
+              "url": "http://localhost:5173/s/9ed8af2b-1526-4aeb-8e98-00753c7c20ba/money/funds",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-025-02.png",
+              "label": "ปิดหน้าต่างแล้ว ยอดกองเงินหมุนยังเป็น 2,450.00 ไม่มีประวัติ 9,999.00",
+              "url": "http://localhost:5173/s/9ed8af2b-1526-4aeb-8e98-00753c7c20ba/money/funds",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-026",
+          "title": "TC-026 | ยอดเปลี่ยนจากอีกแท็บระหว่างปรับยอดต้องเห็นข้อความให้เปิดใหม่",
+          "file": "F-005-funds.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 4309,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-026-01.png",
+              "label": "แท็บ A กดบันทึกหลังแท็บ B ปรับยอดไปแล้ว เห็นข้อความว่าข้อมูลเปลี่ยน",
+              "url": "http://localhost:5173/s/bd2ad78e-23b0-4891-b59f-5cf254b33841/money/funds",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-026-02.png",
+              "label": "รีเฟรชแล้วยอดเป็น 3,000.00 ของแท็บ B ยอด 2,600 ของแท็บ A ไม่ทับ",
+              "url": "http://localhost:5173/s/bd2ad78e-23b0-4891-b59f-5cf254b33841/money/funds",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-027",
+          "title": "TC-027 | เน็ตหลุดตอนบันทึกยอดต้องเห็นข้อความและยอดไม่เปลี่ยน",
+          "file": "F-005-funds.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 4639,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-027-01.png",
+              "label": "เน็ตหลุดตอนกดบันทึกยอด เห็นข้อความ เชื่อมต่อระบบไม่ได้ หน้าต่างยังเปิดอยู่",
+              "url": "http://localhost:5173/s/bc7bdb1f-e752-4b7e-a794-adcfe075a398/money/funds",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-027-02.png",
+              "label": "เน็ตกลับมาแล้วรีเฟรช ยอดกองเงินหมุนยังเป็น 2,450.00 ไม่มีประวัติจากการกดตอนเน็ตหลุด",
+              "url": "http://localhost:5173/s/bc7bdb1f-e752-4b7e-a794-adcfe075a398/money/funds",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-028",
+          "title": "TC-028 | ภาพรวมแสดงการ์ด 4 ใบและกราฟ กดตรวจคำขอแล้วกรองรออนุมัติ",
+          "file": "F-006-overview.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1858,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-028-01.png",
+              "label": "หน้าภาพรวมร้านข้อมูลตัวอย่าง เห็นการ์ด 4 ใบและกราฟ 4 กราฟมีแท่งข้อมูล",
+              "url": "http://localhost:5173/s/8dc62b1c-f9ce-46fb-bbff-566e330ccc6b",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-028-02.png",
+              "label": "กดตรวจคำขอแล้วมาหน้าคำขอจ่าย ตัวกรอง รออนุมัติ ถูกเลือก ทุกแถวเป็นสถานะรออนุมัติ",
+              "url": "http://localhost:5173/s/8dc62b1c-f9ce-46fb-bbff-566e330ccc6b/money?status=review",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-029",
+          "title": "TC-029 | ร้านว่างไม่มีข้อมูล หน้าภาพรวมยังแสดงได้ไม่พัง",
+          "file": "F-006-overview.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1558,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-029-01.png",
+              "label": "ร้านว่างเปิดหน้าภาพรวมได้ เห็นการ์ด 4 ใบ ไม่มี NaN/undefined และไม่มี error",
+              "url": "http://localhost:5173/s/1907a014-6ba3-4fdb-b060-e16759be460e",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-030",
+          "title": "TC-030 | เปิด URL ร้านที่ไม่มีอยู่ต้องไม่ค้างและไม่แสดงข้อมูลร้านอื่น",
+          "file": "F-006-overview.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 4691,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-030-01.png",
+              "label": "เปิด URL ร้านที่ไม่มีอยู่ ถูกพาออกไปหน้าเลือกร้าน ไม่ค้างที่หน้าโหลด",
+              "url": "http://localhost:5173/",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-030-02.png",
+              "label": "เปิด URL ร้านรูปแบบผิด /s/not-a-uuid/money ก็ถูกพาออกเช่นกัน",
+              "url": "http://localhost:5173/",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-031",
+          "title": "TC-031 | แก้เป้าหมายสต็อกและเพิ่มร้านค้าใหม่แล้วเห็นในตาราง",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 4166,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-031-01.png",
+              "label": "แก้เป้าหมายสต็อกของ Bibigo k-chicken smoky เป็น 77 แล้วตารางแสดง 77",
+              "url": "http://localhost:5173/s/b545f66b-aea8-4181-9515-78f0de08ccd2/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-031-02.png",
+              "label": "เพิ่มร้านค้า \"ตลาดไทย ATK mx5rfgbv\" แล้วเห็นในแท็บร้านค้า",
+              "url": "http://localhost:5173/s/b545f66b-aea8-4181-9515-78f0de08ccd2/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-032",
+          "title": "TC-032 | เป้าหมายสต็อกติดลบต้องเห็นข้อความเตือน",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 3464,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-032-01.png",
+              "label": "กรอกเป้าหมายสต็อก -5 เห็นข้อความ เป้าสต็อกต้องไม่ติดลบ",
+              "url": "http://localhost:5173/s/6aa6f42e-efa0-4c97-8770-c399848d1531/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-032-02.png",
+              "label": "ปิดหน้าต่างแล้ว แถวสินค้ายังเป็นค่าเดิม",
+              "url": "http://localhost:5173/s/6aa6f42e-efa0-4c97-8770-c399848d1531/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-033",
+          "title": "TC-033 | เพิ่มร้านค้าชื่อซ้ำ (ต่างตัวพิมพ์) ต้องถูกปฏิเสธ",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2513,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-033-01.png",
+              "label": "เพิ่มชื่อร้านเดิมเป็นตัวพิมพ์ใหญ่+ช่องว่าง เห็นข้อความ มีผู้ขายชื่อนี้แล้ว",
+              "url": "http://localhost:5173/s/8c678e29-a446-413d-8a43-ff30f945bc51/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-033-02.png",
+              "label": "ปิดหน้าต่างแล้ว ไม่มีร้านค้าชื่อซ้ำเพิ่มในรายการ",
+              "url": "http://localhost:5173/s/8c678e29-a446-413d-8a43-ff30f945bc51/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-034",
+          "title": "TC-034 | API ตอบ 500 ตอนเพิ่มร้านค้าต้องเห็นข้อความ",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2322,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-034-01.png",
+              "label": "API ตอบ 500 ตอนเพิ่มร้านค้า เห็นข้อความ ระบบขัดข้อง หน้าต่างยังเปิดให้กดใหม่",
+              "url": "http://localhost:5173/s/299baea5-4792-4d2b-980f-22012fdbce6b/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-034-02.png",
+              "label": "ระบบกลับมาแล้วกดบันทึกร้านอีกครั้ง เพิ่มร้านค้าสำเร็จ",
+              "url": "http://localhost:5173/s/299baea5-4792-4d2b-980f-22012fdbce6b/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-035",
+          "title": "TC-035 | เจ้าของเชิญสมาชิกใหม่แล้วเห็นในตารางผู้ใช้",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2426,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-035-01.png",
+              "label": "เจ้าของกรอกฟอร์มเชิญสมาชิก (อีเมล @example.com) บทบาทผู้จัดการ",
+              "url": "http://localhost:5173/s/43f195f1-b667-4a36-b449-1c953bd553f3/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-035-02.png",
+              "label": "สมาชิก \"ผู้จัดการใหม่ mx5rfojt\" อยู่ในตารางผู้ใช้ บทบาทผู้จัดการ สถานะใช้งาน",
+              "url": "http://localhost:5173/s/43f195f1-b667-4a36-b449-1c953bd553f3/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-036",
+          "title": "TC-036 | เชิญด้วยอีเมลผิดรูปแบบต้องไม่สำเร็จ",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2624,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-036-01.png",
+              "label": "กรอกอีเมล not-an-email แล้วกดเพิ่มสมาชิก ฟอร์มไม่ส่ง หน้าต่างยังเปิด",
+              "url": "http://localhost:5173/s/054f78ca-51e3-42ac-924f-13325c8d3b3e/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-036-02.png",
+              "label": "ชื่อที่แสดงซ้ำ เห็นข้อความ ชื่อที่แสดงนี้มีในร้านแล้ว (และ API อีเมลผิดรูปแบบตอบ 400)",
+              "url": "http://localhost:5173/s/054f78ca-51e3-42ac-924f-13325c8d3b3e/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-037",
+          "title": "TC-037 | เจ้าของเปลี่ยนบทบาทหรือพักบัญชีตัวเองไม่ได้",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2187,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-037-01.png",
+              "label": "แถวบัญชีของคุณ (เจ้าของคนเดียว) ไม่มีตัวเลือกบทบาทหรือปุ่มพัก",
+              "url": "http://localhost:5173/s/8cad8f10-ce9d-4c0e-8446-26ee85688872/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-037-02.png",
+              "label": "API ปฏิเสธทั้งสองคำขอด้วย 422 ร้านต้องมีเจ้าของที่ใช้งานอย่างน้อยหนึ่งคน",
+              "url": "http://localhost:5173/s/8cad8f10-ce9d-4c0e-8446-26ee85688872/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-038",
+          "title": "TC-038 | พนักงานไม่เห็นปุ่มเชิญ และ API เชิญ/แก้สมาชิกตอบ 403",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2188,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-038-01.png",
+              "label": "พนักงานเปิดแท็บผู้ใช้ร้าน A เห็นรายชื่อแต่ไม่มีปุ่มเชิญ ไม่มีตัวเลือกบทบาท ไม่มีปุ่มพัก",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08/settings",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-038-02.png",
+              "label": "API เชิญและพักสมาชิกตอบ 403 เมื่อผู้เรียกเป็นพนักงาน",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-039",
+          "title": "TC-039 | API ตอบ 500 ตอนเชิญต้องเห็นข้อความและยังอยู่ในฟอร์ม",
+          "file": "F-007-settings.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 2386,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-039-01.png",
+              "label": "API ตอบ 500 ตอนเชิญ เห็นข้อความ ระบบขัดข้อง ฟอร์มยังเปิดพร้อมข้อมูลเดิม",
+              "url": "http://localhost:5173/s/7978c2b3-bc31-4cbd-b582-74a40845268f/settings",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-040",
+          "title": "TC-040 | คนนอกเปิด URL ร้าน A ต้องไม่เห็นข้อมูลร้าน A",
+          "file": "F-008-isolation.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 6168,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-040-01.png",
+              "label": "คนนอกเปิด URL ร้าน A (ภาพรวม/เงินร้าน/ตั้งค่า) ถูกพากลับร้าน B ของตัวเอง ไม่เห็นชื่อร้าน A",
+              "url": "http://localhost:5173/s/abe76f5c-a7cd-44bb-9bdd-b8cc1f5172a1",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-041",
+          "title": "TC-041 | คนนอกเรียก API state/action/members/evidence ของร้าน A ต้องได้ 403",
+          "file": "F-008-isolation.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 435,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-041-01.png",
+              "label": "ทุก API ของร้าน A ตอบ 403 เมื่อคนนอกเรียก และ /api/me ไม่มีร้าน A",
+              "url": "about:blank",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-042",
+          "title": "TC-042 | สมาชิกที่ถูกพักเข้าร้านไม่ได้อีก",
+          "file": "F-008-isolation.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 3196,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-042-01.png",
+              "label": "ก่อนถูกพัก พนักงานเข้าร้านได้ เห็นชื่อร้าน",
+              "url": "http://localhost:5173/s/466234a6-c034-446d-9f67-4f6af588fea3",
+              "kind": "step"
+            },
+            {
+              "path": "R-001/TC-042-02.png",
+              "label": "หลังเจ้าของพักบัญชี พนักงานเปิดหน้าเงินร้านแล้วถูกพาออก ไม่เห็นชื่อร้าน (API state ตอบ 403)",
+              "url": "http://localhost:5173/new-shop",
+              "kind": "step"
+            }
+          ]
+        },
+        {
+          "testCaseId": "TC-043",
+          "title": "TC-043 | ไฟล์ JavaScript หน้าเว็บไม่มี service role key",
+          "file": "F-008-isolation.spec.ts",
+          "project": "desktop",
+          "status": "passed",
+          "retries": 0,
+          "durationMs": 1878,
+          "error": "",
+          "evidence": [
+            {
+              "path": "R-001/TC-043-01.png",
+              "label": "โหลดหน้า login/ภาพรวม/เงินร้าน/ตั้งค่า ตรวจ 93 ไฟล์ JS ไม่พบ service role key",
+              "url": "http://localhost:5173/s/d14c10b9-cd20-4820-9559-907f5a906a08/settings",
+              "kind": "step"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "updatedAt": "2026-12-02T06:49:37.326Z"
+}

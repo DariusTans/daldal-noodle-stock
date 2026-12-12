@@ -2,13 +2,12 @@
  * Action registry: every state change a client can request.
  *
  * Clients send `{ type, payload }`. The payload never contains who is acting — the actor's
- * display name and role come from shop_members, so nobody can act as someone else or claim
- * a higher role. Approvers / expense reviewers are chosen by member id and resolved to the
- * member's display name + role here.
+ * display name comes from shop_members, so nobody can act as someone else. Evidence is sent
+ * as an uploaded `evidenceId`; the server verifies the file and fills in its name.
  */
 import { z } from 'zod';
 import * as D from '../domain/index.js';
-import type { ShopState, StoredAttachment } from '../domain/index.js';
+import type { ShopState } from '../domain/index.js';
 import { sha256Hex, sniffType } from './evidence.js';
 import { HttpError } from './http.js';
 import type { Deps, Member } from './ports.js';
@@ -33,24 +32,22 @@ const def = <S extends z.ZodType>(schema: S, run: Run<z.infer<S>>): ActionDef<S>
 const id = z.string().min(1).max(100);
 const uuid = z.uuid();
 const str = (max: number) => z.string().max(max);
-const qty = z.union([z.number(), z.string().max(40), z.null()]);
-const money = z.union([z.number(), z.string().max(40)]);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Money is integer satang; the UI converts from baht. */
+const satang = z.number().int();
+const fundId = z.enum(['working', 'capital', 'profit']);
 const obj = z.strictObject;
-const currency = z.enum(['THB', 'USD', 'KRW', 'JPY']);
-
-const role = (ctx: ActionContext) => ctx.actor.role as D.Role;
-const who = (ctx: ActionContext) => ctx.actor.displayName;
-
-/** A member who can review/approve (owner or manager) — resolved from their user id. */
-async function reviewerMember(ctx: ActionContext, userId: string, what: string): Promise<Member> {
-  const m = (await ctx.deps.repo.members(ctx.shopId)).find((m) => m.userId === userId && m.active);
-  if (!m || (m.role !== 'owner' && m.role !== 'manager'))
-    throw new HttpError(422, 'rule', `${what}ต้องเป็นเจ้าของหรือผู้จัดการที่ยังใช้งานในร้าน`);
-  return m;
-}
+/** WGS84 point; the domain re-checks and rounds to 6 decimals. */
+const geo = obj({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+const requestFields = {
+  title: str(200),
+  payee: str(200),
+  amount: satang,
+  due: date,
+};
 
 /** Turn an uploaded evidence id into a verified stored attachment. */
-async function storedAttachment(ctx: ActionContext, evidenceId: string): Promise<StoredAttachment> {
+async function storedAttachment(ctx: ActionContext, evidenceId: string): Promise<{ evidenceId: string; name: string }> {
   const { repo, storage } = ctx.deps;
   const row = await repo.findEvidence(ctx.shopId, evidenceId);
   if (!row) throw new HttpError(422, 'evidence', 'ไม่พบไฟล์หลักฐาน กรุณาอัปโหลดใหม่');
@@ -65,296 +62,104 @@ async function storedAttachment(ctx: ActionContext, evidenceId: string): Promise
       throw new HttpError(422, 'evidence', 'ไฟล์หลักฐานไม่ตรงกับที่แจ้งไว้ กรุณาอัปโหลดใหม่');
     await repo.markEvidenceVerified(row.id);
   }
-  return {
-    name: row.original_name,
-    type: row.mime,
-    size: row.size_bytes,
-    hash: row.sha256,
-    evidenceId: row.id,
-    path: row.object_path,
-  };
+  return { evidenceId: row.id, name: row.original_name };
 }
 
 export const actions = {
-  // ── master data ──
-  saveIngredient: def(
+  createRound: def(obj({ date }), (s, p, c) => D.createRound(s, p, c.actor.displayName)),
+  importPos: def(
+    obj({ date, fileName: str(160), csv: str(2_000_000) }),
+    (s, p, c) =>
+      D.applyPosImport(s, p.date, D.parsePosExport(p.csv), p.fileName, c.actor.displayName),
+  ),
+  setPlanQty: def(obj({ date, productId: id, qty: z.number() }), (s, p, c) =>
+    D.setPlanQty(s, p, c.actor.displayName),
+  ),
+  setPlanVendor: def(obj({ date, productIds: z.array(id).min(1).max(500), vendorId: id.nullable() }), (s, p, c) =>
+    D.setPlanVendor(s, p, c.actor.displayName),
+  ),
+  savePlan: def(obj({ date }), (s, p, c) => D.savePlan(s, p, c.actor.displayName)),
+  toggleCheck: def(obj({ date, productId: id, checked: z.boolean() }), (s, p, c) =>
+    D.toggleCheck(s, p, c.actor.displayName),
+  ),
+  savePurchase: def(
     obj({
+      date,
       id: id.optional(),
-      code: str(60),
-      name: str(200),
-      category: str(60),
-      unitId: id,
-      location: str(200).optional(),
-      note: str(1000).optional(),
-    }),
-    (s, p, c) => D.saveIngredient(s, p, role(c)),
-  ),
-  saveUnit: def(
-    obj({ id: id.optional(), name: str(80), symbol: str(30), type: str(30) }),
-    (s, p, c) => D.saveUnit(s, p, role(c)),
-  ),
-  toggleIngredient: def(obj({ id }), (s, p, c) => D.toggle(s, p.id, role(c))),
-
-  // ── counting ──
-  startCount: def(obj({ title: str(200) }), (s, p, c) => D.startCount(s, p.title, who(c), role(c))),
-  saveCount: def(
-    obj({
-      roundId: id,
-      updates: z.array(obj({ ingredientId: id, qty, reason: str(1000).optional() })).max(5000),
-    }),
-    (s, p, c) => D.saveCount(s, p.roundId, p.updates, who(c), role(c)),
-  ),
-  submitCount: def(obj({ roundId: id }), (s, p, c) => D.submitCount(s, p.roundId, who(c), role(c))),
-  returnCount: def(obj({ roundId: id, reason: str(1000) }), (s, p, c) =>
-    D.returnCount(s, p.roundId, p.reason, who(c), role(c)),
-  ),
-  confirmCount: def(obj({ roundId: id }), (s, p, c) =>
-    D.confirmCount(s, p.roundId, who(c), role(c)),
-  ),
-  cancelCount: def(obj({ roundId: id, reason: str(1000) }), (s, p, c) =>
-    D.cancelCount(s, p.roundId, p.reason, who(c), role(c)),
-  ),
-
-  // ── stock ──
-  addMovement: def(
-    obj({
-      ingredientId: id,
-      kind: str(20),
-      qty,
-      reason: str(1000),
-      reference: str(200).optional(),
-    }),
-    (s, p, c) => D.addMovement(s, { ...p, person: who(c) }, role(c)),
-  ),
-  reverseMovement: def(obj({ movementId: id, reason: str(1000) }), (s, p, c) =>
-    D.reverseMovement(s, p.movementId, p.reason, who(c), role(c)),
-  ),
-  reviewLedger: def(obj({ ingredientId: id, note: str(1000), complete: z.boolean() }), (s, p, c) =>
-    D.reviewLedger(s, p.ingredientId, p.note, who(c), p.complete, role(c)),
-  ),
-  savePolicy: def(
-    obj({ ingredientId: id, minimum: qty, target: qty, enabled: z.boolean() }),
-    (s, p, c) => D.savePolicy(s, { ...p, person: who(c) }, role(c)),
-  ),
-  createRequest: def(obj({ ingredientId: id }), (s, p, c) =>
-    D.createRequest(s, p.ingredientId, who(c), role(c)),
-  ),
-  reviewRequest: def(
-    obj({ requestId: id, qty, reason: str(1000).optional(), checked: z.boolean() }),
-    (s, p, c) =>
-      D.reviewRequest(
-        s,
-        p.requestId,
-        { qty: p.qty, reason: p.reason, checked: p.checked, person: who(c) },
-        role(c),
-      ),
-  ),
-  refreshRequest: def(obj({ requestId: id }), (s, p, c) =>
-    D.refreshRequest(s, p.requestId, who(c), role(c)),
-  ),
-  cancelRequest: def(obj({ requestId: id, reason: str(1000) }), (s, p, c) =>
-    D.cancelRequest(s, p.requestId, p.reason, who(c), role(c)),
-  ),
-
-  // ── purchasing ──
-  savePurchasePolicy: def(
-    obj({
-      currency,
-      mode: z.enum(['all', 'above']),
-      threshold: money.optional(),
-      approverUserId: uuid,
-      note: str(1000),
-      checked: z.boolean(),
-    }),
-    async (s, p, c) => {
-      const approver = await reviewerMember(c, p.approverUserId, 'ผู้อนุมัติ');
-      return D.savePurchasePolicy(
-        s,
-        {
-          currency: p.currency,
-          mode: p.mode,
-          threshold: p.threshold,
-          approver: approver.displayName,
-          approverRole: approver.role as D.ReviewerRole,
-          note: p.note,
-          checked: p.checked,
-          person: who(c),
-        },
-        role(c),
-      );
-    },
-  ),
-  createOrder: def(obj({ requestId: id, currency }), (s, p, c) =>
-    D.createOrder(s, p.requestId, p.currency, who(c), role(c)),
-  ),
-  reviewOrderSource: def(
-    obj({ orderId: id, qty, reason: str(1000), checked: z.boolean() }),
-    (s, p, c) =>
-      D.reviewOrderSource(
-        s,
-        p.orderId,
-        { qty: p.qty, reason: p.reason, checked: p.checked, person: who(c) },
-        role(c),
-      ),
-  ),
-  saveOffer: def(
-    obj({
-      orderId: id,
-      offer: obj({
-        id: id.optional(),
-        vendor: str(200),
-        packQty: qty,
-        packPrice: money,
-        shipping: money,
-        extra: money,
-        discount: money,
-        source: str(1000),
-        conditions: str(1000),
-        quotedAt: str(40),
-      }),
-    }),
-    (s, p, c) => D.saveOffer(s, p.orderId, { ...p.offer, person: who(c) }, role(c)),
-  ),
-  selectOffer: def(obj({ orderId: id, offerId: id, reason: str(1000) }), (s, p, c) =>
-    D.selectOffer(s, p.orderId, p.offerId, p.reason, who(c), role(c)),
-  ),
-  submitOrder: def(obj({ orderId: id }), (s, p, c) => D.submitOrder(s, p.orderId, who(c), role(c))),
-  decideOrder: def(
-    obj({ orderId: id, decision: z.enum(['approve', 'return', 'reject']), reason: str(1000) }),
-    (s, p, c) => D.decideOrder(s, p.orderId, p.decision, p.reason, who(c), role(c)),
-  ),
-  reviseOrder: def(obj({ orderId: id, reason: str(1000) }), (s, p, c) =>
-    D.reviseOrder(s, p.orderId, p.reason, who(c), role(c)),
-  ),
-  cancelOrder: def(obj({ orderId: id, reason: str(1000) }), (s, p, c) =>
-    D.cancelOrder(s, p.orderId, p.reason, who(c), role(c)),
-  ),
-  markOrdered: def(obj({ orderId: id, reference: str(200), checked: z.boolean() }), (s, p, c) =>
-    D.markOrdered(
-      s,
-      p.orderId,
-      { reference: p.reference, checked: p.checked, person: who(c) },
-      role(c),
-    ),
-  ),
-
-  // ── receiving ──
-  saveReceipt: def(
-    obj({
-      orderId: id,
-      receipt: obj({
-        id: id.optional(),
-        reference: str(200),
-        accepted: qty,
-        rejected: qty,
-        issueType: str(20),
-        note: str(1000),
-      }),
-    }),
-    (s, p, c) => D.saveReceipt(s, p.orderId, { ...p.receipt, person: who(c) }, role(c)),
-  ),
-  confirmReceipt: def(
-    obj({ receiptId: id, checked: z.boolean(), notCounted: z.boolean() }),
-    (s, p, c) =>
-      D.confirmReceipt(
-        s,
-        p.receiptId,
-        { checked: p.checked, notCounted: p.notCounted, person: who(c) },
-        role(c),
-      ),
-  ),
-  cancelReceipt: def(obj({ receiptId: id, reason: str(1000) }), (s, p, c) =>
-    D.cancelReceipt(s, p.receiptId, p.reason, who(c), role(c)),
-  ),
-  resolveReceiptIssue: def(obj({ receiptId: id, note: str(1000) }), (s, p, c) =>
-    D.resolveReceiptIssue(s, p.receiptId, p.note, who(c), role(c)),
-  ),
-  closeReceiving: def(
-    obj({
-      orderId: id,
-      reason: str(1000),
-      checked: z.boolean(),
-      closeShort: z.boolean().optional(),
-    }),
-    (s, p, c) => D.closeReceiving(s, p.orderId, { ...p, person: who(c) }, role(c)),
-  ),
-
-  // ── expenses ──
-  saveExpenseReviewer: def(
-    obj({ reviewerUserId: uuid, note: str(1000), checked: z.boolean() }),
-    async (s, p, c) => {
-      const reviewer = await reviewerMember(c, p.reviewerUserId, 'ผู้ตรวจค่าใช้จ่าย');
-      return D.saveExpenseReviewer(
-        s,
-        {
-          name: reviewer.displayName,
-          role: reviewer.role as D.ReviewerRole,
-          note: p.note,
-          checked: p.checked,
-          person: who(c),
-        },
-        role(c),
-      );
-    },
-  ),
-  saveExpense: def(
-    obj({
-      id: id.optional(),
-      vendor: str(200),
-      date: str(20),
-      reference: str(200).optional(),
-      amount: money,
-      currency,
-      category: z.enum(D.expenseCategories),
-      funding: z.enum(['shop', 'personal']),
-      payer: str(160),
-      orderId: id.nullable().optional(),
-      note: str(1000),
-      /** undefined = keep the current file, null = remove, uuid = attach uploaded evidence */
+      productId: id,
+      vendorId: id,
+      qty: z.number(),
+      amount: satang,
       evidenceId: uuid.nullable().optional(),
-      noEvidenceReason: str(1000).optional(),
     }),
     async (s, p, c) => {
       const { evidenceId, ...rest } = p;
-      // Evidence is only for people allowed to record expenses — check before touching storage.
-      if (!D.can(role(c), 'expense')) throw new D.DomainError('บทบาทนี้ไม่เปิดข้อมูลค่าใช้จ่าย');
-      const attachment =
-        evidenceId === undefined
-          ? undefined
-          : evidenceId === null
-            ? null
-            : await storedAttachment(c, evidenceId);
-      return D.saveExpense(s, { ...rest, attachment, person: who(c) }, role(c));
+      const att = evidenceId ? await storedAttachment(c, evidenceId) : null;
+      return D.savePurchase(
+        s,
+        att ? { ...rest, evidenceId: att.evidenceId, evidenceName: att.name } : rest,
+        c.actor.displayName,
+      );
     },
   ),
-  submitExpense: def(obj({ expenseId: id }), (s, p, c) =>
-    D.submitExpense(s, p.expenseId, who(c), role(c)),
+  deletePurchase: def(obj({ date, purchaseId: id }), (s, p, c) =>
+    D.deletePurchase(s, p, c.actor.displayName),
   ),
-  reviewExpense: def(
+  setOverride: def(
+    obj({ date, productId: id, qty: z.number().nullable(), reason: str(1000) }),
+    (s, p, c) => D.setOverride(s, p, c.actor.displayName),
+  ),
+  saveOpening: def(obj({ date }), (s, p, c) => D.saveOpening(s, p, c.actor.displayName)),
+  recordExport: def(obj({ date }), (s, p, c) => D.recordExport(s, p, c.actor.displayName)),
+
+  createRequest: def(
     obj({
-      expenseId: id,
-      decision: z.enum(['confirm', 'return']),
-      note: str(1000),
-      checked: z.boolean().optional(),
-      exceptionsChecked: z.boolean().optional(),
+      ...requestFields,
+      purchaseRef: obj({ round: date, purchaseId: id }).optional(),
     }),
-    (s, p, c) =>
-      D.reviewExpense(
+    (s, p, c) => D.createRequest(s, p, c.actor.displayName),
+  ),
+  updateRequest: def(obj({ id, ...requestFields }), (s, p, c) =>
+    D.updateRequest(s, p, c.actor.displayName),
+  ),
+  submitRequest: def(obj({ id }), (s, p, c) => D.submitRequest(s, p, c.actor.displayName)),
+  approveRequest: def(obj({ id }), (s, p, c) => D.approveRequest(s, p, c.actor.displayName)),
+  returnRequest: def(obj({ id, reason: str(1000) }), (s, p, c) =>
+    D.returnRequest(s, p, c.actor.displayName),
+  ),
+  payRequest: def(
+    obj({ id, date, fundId, evidenceId: uuid }),
+    async (s, p, c) => {
+      const att = await storedAttachment(c, p.evidenceId);
+      return D.payRequest(
         s,
-        p.expenseId,
-        {
-          action: p.decision,
-          note: p.note,
-          checked: p.checked,
-          exceptionsChecked: p.exceptionsChecked,
-          person: who(c),
-        },
-        role(c),
-      ),
+        { id: p.id, date: p.date, fundId: p.fundId, evidenceId: att.evidenceId, evidenceName: att.name },
+        c.actor.displayName,
+      );
+    },
   ),
-  cancelExpense: def(obj({ expenseId: id, note: str(1000) }), (s, p, c) =>
-    D.cancelExpense(s, p.expenseId, { note: p.note, person: who(c) }, role(c)),
+  adjustFund: def(obj({ fundId, balance: satang, from: satang, reason: str(1000) }), (s, p, c) =>
+    D.adjustFund(s, p, c.actor.displayName),
   ),
+
+  saveProduct: def(
+    obj({
+      id,
+      goal: z.number(),
+      posUnit: str(60),
+      buyUnit: str(60),
+      ratio: z.number(),
+      defaultVendorId: id.nullable(),
+    }),
+    (s, p, c) => D.saveProduct(s, p, c.actor.displayName),
+  ),
+  addVendor: def(obj({ name: str(200), geo: geo.nullable().optional() }), (s, p, c) =>
+    D.addVendor(s, p, c.actor.displayName),
+  ),
+  updateVendor: def(obj({ id, name: str(200), geo: geo.nullable() }), (s, p, c) =>
+    D.updateVendor(s, p, c.actor.displayName),
+  ),
+  setHome: def(obj({ geo: geo.nullable() }), (s, p, c) => D.setHome(s, p, c.actor.displayName)),
 } satisfies Record<string, ActionDef<z.ZodType>>;
 
 export type ActionType = keyof typeof actions;
