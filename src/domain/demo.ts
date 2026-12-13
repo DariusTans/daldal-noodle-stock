@@ -4,7 +4,7 @@ import { withRuntime } from './runtime.js';
 import { parseCsv, toCsv } from './csv.js';
 import { parsePosExport, applyPosImport } from './pos.js';
 import { createRound, setPlanQty, savePlan, savePurchase, saveOpening, recordExport, planQty } from './rounds.js';
-import { adjustFund } from './funds.js';
+import { adjustFund, recordFundEntry, type EntryKind } from './funds.js';
 import { createRequest, approveRequest, returnRequest, payRequest } from './requests.js';
 import { saveProduct, addVendor, setHome } from './catalog.js';
 import { DEMO_POS_CSV } from './demo-pos.js';
@@ -66,6 +66,11 @@ function build(): ShopState {
     let s: ShopState = { ...emptyShop(), demo: true, location: 'DALDAL.NOODLEHOUSE' };
     s = setHome(s, { geo: DEMO_HOME }, ACTOR);
     for (const v of VENDORS) s = addVendor(s, { name: v, geo: DEMO_GEO[v] }, ACTOR);
+    // Opening balances sit before the shown weeks so the money in/out chart starts flat.
+    at('2026-10-20');
+    for (const [fundId, balance] of [['working', 245000], ['capital', 800000], ['profit', 360000]] as const)
+      s = adjustFund(s, { fundId, balance, from: s.funds.find((f) => f.id === fundId)!.balance, reason: 'ยอดตั้งต้นตัวอย่าง' }, ACTOR);
+    at(DATES[0]);
     const vid = (name: string) => s.vendors.find((v) => v.name === name)!.id;
 
     DATES.forEach((date, i) => {
@@ -93,7 +98,7 @@ function build(): ShopState {
       for (const pk of picks) {
         const p = s.products.find((x) => x.id === pk.productId)!;
         s = savePurchase(s, { date, productId: p.id, vendorId: p.defaultVendorId ?? vid(FALLBACK_VENDOR), qty: pk.qty,
-          amount: Math.max(100, Math.round(pk.qty * p.cost)), ...EVIDENCE }, ACTOR);
+          amount: Math.max(100, Math.round(pk.qty * p.cost)), ...EVIDENCE, ...(i >= 6 ? { fundId: 'working' as const } : {}) }, ACTOR);
       }
       s = saveOpening(s, { date }, ACTOR);
       s = recordExport(s, { date }, ACTOR);
@@ -105,6 +110,7 @@ function build(): ShopState {
       return s.requests[s.requests.length - 1].id;
     };
     const pay = (id: string, date: string, fundId: FundId = 'working') => {
+      at(date, 12);
       s = payRequest(s, { id, date, fundId, ...EVIDENCE }, ACTOR);
     };
     const gt1 = mk('ค่ากล่องและถุงใส่อาหาร', 'ร้านบรรจุภัณฑ์ตัวอย่าง', 20000, '2026-11-25');
@@ -126,8 +132,19 @@ function build(): ShopState {
       if (fate[k] === 'paid') pay(id, date);
     });
 
-    for (const [fundId, balance] of [['working', 245000], ['capital', 800000], ['profit', 360000]] as const)
-      s = adjustFund(s, { fundId, balance, from: s.funds.find((f) => f.id === fundId)!.balance, reason: 'ยอดตั้งต้นตัวอย่าง' }, ACTOR);
+    // Three weeks of money in and out: takings most evenings, a top-up on Mondays, a few small costs.
+    const entry = (fundId: FundId, kind: EntryKind, amount: number, note: string) => {
+      s = recordFundEntry(s, { fundId, kind, amount, from: s.funds.find((f) => f.id === fundId)!.balance, note }, ACTOR);
+    };
+    const tens = (lo: number, hi: number) => Math.round((lo + rand() * (hi - lo)) / 10) * 1000;
+    const costs = ['ค่าน้ำแข็ง', 'ค่าแก๊ส', 'ค่าขนส่ง', 'ค่าของใช้ในครัว'];
+    for (let d = Date.parse('2026-11-05T00:00:00Z'); d <= Date.parse('2026-11-25T00:00:00Z'); d += 86_400_000) {
+      const date = new Date(d).toISOString().slice(0, 10);
+      const dow = new Date(d).getUTCDay();
+      if (dow === 1) { at(date, 8); entry('working', 'topup', tens(2000, 4000), 'เติมเงินหมุนต้นสัปดาห์'); }
+      if (rand() < 0.3) { at(date, 15); entry(rand() < 0.7 ? 'working' : 'capital', 'other', tens(200, 800), costs[Math.floor(rand() * costs.length)]); }
+      if (dow !== 3) { at(date, 21); entry('working', 'storefront', tens(1000, 2500), 'รับเงินจากหน้าร้าน'); }
+    }
     return s;
   });
 }

@@ -9,7 +9,8 @@ describe('dashboard on demo shop', () => {
     validate(s);
     expect(s.demo).toBe(true);
     expect(Object.keys(s.rounds)).toHaveLength(10);
-    expect(s.funds.map((f) => f.balance)).toEqual([245000, 800000, 360000]);
+    // demo funds move with three weeks of money in/out: each balance is where its history ends
+    for (const f of s.funds) expect(s.fundHistory.filter((h) => h.fundId === f.id).at(-1)!.to).toBe(f.balance);
     expect(s.requests.length).toBeGreaterThanOrEqual(8);
     expect(JSON.stringify(demoShop())).toBe(JSON.stringify(s));
   });

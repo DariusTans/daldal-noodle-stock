@@ -2,6 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { emptyShop } from '../../../src/domain/empty.js';
 import { cashFlow, bangkokDate } from '../../../src/domain/dashboard.js';
+import { demoShop } from '../../../src/domain/demo.js';
+import { validate } from '../../../src/domain/validate.js';
+import { FUND_KINDS } from '../../../src/domain/funds.js';
 import { createRound, saveBill } from '../../../src/domain/rounds.js';
 import type { FundChange, FundId, FundKind, Product, ShopState } from '../../../src/domain/types.js';
 
@@ -54,6 +57,21 @@ describe('cashFlow', () => {
     expect(f.totals.net).toBe(-700);
     expect(f.days.at(-1)!.byKind.bill).toBe(-300);
     expect(f.entries[0].amount).toBe(300);
+  });
+
+  it('TC-076 | ข้อมูลจำลองมีเงินเข้าออกครบ 4 แท็กใน 21 วัน และยอดต่อกันถูกต้อง', () => {
+    const s = demoShop();
+    validate(s);
+    const f = cashFlow(s, { end: '2026-11-25', days: 21 });
+    for (const k of FUND_KINDS) expect(f.totals.byKind[k]).toBeGreaterThan(0);
+    expect(f.days.filter((d) => d.inTotal > 0).length).toBeGreaterThanOrEqual(15);
+    // ยอดตั้งต้นลงวัน 2026-10-20 นอกช่วง 21 วัน
+    expect(cashFlow(s, { end: '2026-10-20', days: 1 }).totals.inTotal).toBeGreaterThan(0);
+    for (const fund of s.funds) {
+      const h = s.fundHistory.filter((x) => x.fundId === fund.id);
+      h.slice(1).forEach((x, i) => expect(x.from).toBe(h[i].to));
+      expect(h.at(-1)!.to).toBe(fund.balance);
+    }
   });
 
   it('TC-075 | ชื่อรายการบิลใช้ร้านและเลขบิล ถ้าหารายการซื้อไม่เจอใช้เหตุผล', () => {
