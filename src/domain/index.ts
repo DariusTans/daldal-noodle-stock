@@ -12,7 +12,7 @@ export {
   ROUND_STATUS_LABEL, roundStatus, ROUND_STEP_LABEL, roundSteps, defaultStep, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows, planProgress, purchasesTotal,
   createRound, setPlanQty, setPlanVendor, plannedVendor, lastBills, savePlan, toggleCheck, saveBill, deleteBill, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
 } from './rounds.js';
-export { changeFund, adjustFund } from './funds.js';
+export { changeFund, adjustFund, FUND_KINDS, FUND_KIND_LABEL, isInflow, fundKind } from './funds.js';
 export {
   REQUEST_STATUS_LABEL, createRequest, updateRequest, submitRequest, approveRequest, returnRequest, payRequest, requestsDue,
   isOverdue, REQUEST_FILTERS, parseRequestFilter, filterRequests, needsAttention, NEXT_ACTOR, requestDraftFromPurchase, requestDraftFromBill, refIds,

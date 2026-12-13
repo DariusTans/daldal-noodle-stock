@@ -3,6 +3,7 @@ import { fail } from './util.js';
 import { isGeo } from './geo.js';
 
 const FUNDS = ['working', 'capital', 'profit'];
+const FUND_KINDS = ['topup', 'storefront', 'bill', 'other'];
 const isInt = (n: unknown) => Number.isInteger(n);
 
 export function validate(s: ShopState): void {
@@ -51,5 +52,6 @@ export function validate(s: ShopState): void {
   for (const h of s.fundHistory) {
     if (!FUNDS.includes(h.fundId)) fail('ประวัติกองเงินอ้างกองที่ไม่มี');
     if (!isInt(h.from) || !isInt(h.to)) fail('ประวัติกองเงินต้องเป็นสตางค์จำนวนเต็ม');
+    if (h.kind !== undefined && !FUND_KINDS.includes(h.kind)) fail('ประเภทรายการกองเงินไม่ถูกต้อง');
   }
 }

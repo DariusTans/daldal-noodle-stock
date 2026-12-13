@@ -95,7 +95,7 @@ export const payRequest = mutation<{ id: string; date: string; fundId: FundId; e
     if (!i.evidenceId?.trim() || !i.evidenceName?.trim()) fail('ต้องแนบหลักฐานการจ่าย');
     const fund = s.funds.find((f) => f.id === i.fundId) ?? fail('ไม่พบกองเงิน');
     const paid = { date: i.date, fundId: i.fundId, evidenceId: i.evidenceId, evidenceName: i.evidenceName, by: actor, at: nowIso() };
-    const next = changeFund(s, i.fundId, fund.balance - q.amount, `จ่าย ${q.code}`, actor, q.id);
+    const next = changeFund(s, i.fundId, fund.balance - q.amount, `จ่าย ${q.code}`, actor, q.id, q.purchaseRef ? 'bill' : 'other');
     return put(next, withEvent({ ...q, status: 'paid', paid }, actor, `บันทึกการจ่าย ${formatBaht(q.amount)} บาท`));
   });
 
