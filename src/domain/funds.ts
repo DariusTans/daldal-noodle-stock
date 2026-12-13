@@ -41,7 +41,22 @@ export function spendFund(s: ShopState, fundId: FundId, amount: number, reason: 
   return changeFund(s, fundId, fund.balance - amount, reason, actor, null, 'bill', bill);
 }
 
-export const adjustFund = mutation<{ fundId: FundId; balance: number; from: number; reason: string }, string>((s, { fundId, balance, from, reason }, actor) => {
+/** Kinds a person can record by hand; จ่ายตามบิล comes only from paying a bill. */
+export type EntryKind = Exclude<FundKind, 'bill'>;
+export const ENTRY_KINDS: readonly EntryKind[] = ['topup', 'storefront', 'other'];
+
+/** Money in or out of a fund, tagged; the kind decides the direction. `from` = balance the person saw. */
+export const recordFundEntry = mutation<{ fundId: FundId; kind: EntryKind; amount: number; from: number; note: string }, string>(
+  (s, { fundId, kind, amount, from, note }, actor) => {
+    if (!ENTRY_KINDS.includes(kind)) fail('ประเภทรายการไม่ถูกต้อง');
+    if (!Number.isInteger(amount) || amount <= 0) fail('จำนวนเงินต้องมากกว่า 0');
+    const fund = s.funds.find((f) => f.id === fundId) ?? fail('ไม่พบกองเงิน');
+    if (fund.balance !== from) fail('ยอดกองเงินเปลี่ยนไปแล้ว กรุณาเปิดใหม่');
+    const to = isInflow(kind) ? from + amount : from - amount;
+    return changeFund(s, fundId, to, note.trim() || FUND_KIND_LABEL[kind], actor, null, kind);
+  });
+
+export const adjustFund =mutation<{ fundId: FundId; balance: number; from: number; reason: string }, string>((s, { fundId, balance, from, reason }, actor) => {
   if (!Number.isInteger(balance)) fail('ยอดกองเงินไม่ถูกต้อง');
   if (!reason.trim()) fail('ต้องระบุเหตุผลที่ปรับยอด');
   const fund = s.funds.find((f) => f.id === fundId) ?? fail('ไม่พบกองเงิน');

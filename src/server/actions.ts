@@ -165,6 +165,10 @@ export const actions = {
   adjustFund: def(obj({ fundId, balance: satang, from: satang, reason: str(1000) }), (s, p, c) =>
     D.adjustFund(s, p, c.actor.displayName),
   ),
+  recordFundEntry: def(
+    obj({ fundId, kind: z.enum(['topup', 'storefront', 'other']), amount: satang, from: satang, note: str(1000) }),
+    (s, p, c) => D.recordFundEntry(s, p, c.actor.displayName),
+  ),
 
   saveProduct: def(
     obj({

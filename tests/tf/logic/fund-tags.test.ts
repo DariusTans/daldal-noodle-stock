@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyShop } from '../../../src/domain/empty.js';
 import { validate } from '../../../src/domain/validate.js';
-import { adjustFund, fundKind } from '../../../src/domain/funds.js';
+import { adjustFund, fundKind, recordFundEntry } from '../../../src/domain/funds.js';
 import { createRound, deleteBill, saveBill } from '../../../src/domain/rounds.js';
 import { approveRequest, createRequest, payRequest } from '../../../src/domain/requests.js';
 import type { FundChange, Product, ShopState } from '../../../src/domain/types.js';
@@ -59,6 +59,21 @@ describe('fund kind tags', () => {
     expect(last(deleteBill(paid, { date: D, purchaseIds: ids }, 'u'))).toBe('bill');
     expect(last(paidRequest(base(), true).s)).toBe('bill');
     expect(last(paidRequest(base(), false).s)).toBe('other');
+  });
+
+  it('TC-070 | recordFundEntry: ทิศตามแท็ก และปฏิเสธข้อมูลผิด', () => {
+    const s = base();
+    let t = recordFundEntry(s, { fundId: 'working', kind: 'storefront', amount: 1600, from: 10_000, note: '' }, 'a');
+    expect(t.funds.find((f) => f.id === 'working')!.balance).toBe(11_600);
+    expect(t.fundHistory.at(-1)).toMatchObject({ from: 10_000, to: 11_600, kind: 'storefront', reason: 'รับเงินหน้าร้าน', by: 'a' });
+    t = recordFundEntry(t, { fundId: 'working', kind: 'other', amount: 600, from: 11_600, note: ' ค่าน้ำแข็ง ' }, 'a');
+    expect(t.fundHistory.at(-1)).toMatchObject({ from: 11_600, to: 11_000, kind: 'other', reason: 'ค่าน้ำแข็ง' });
+    t = recordFundEntry(t, { fundId: 'working', kind: 'topup', amount: 4200, from: 11_000, note: '' }, 'a');
+    expect(t.fundHistory.at(-1)).toMatchObject({ to: 15_200, kind: 'topup', reason: 'เติมเงิน' });
+    for (const amount of [0, -5, 12.5])
+      expect(() => recordFundEntry(s, { fundId: 'working', kind: 'topup', amount, from: 10_000, note: '' }, 'a')).toThrow('จำนวนเงินต้องมากกว่า 0');
+    expect(() => recordFundEntry(s, { fundId: 'working', kind: 'bill' as never, amount: 1, from: 10_000, note: '' }, 'a')).toThrow('ประเภทรายการไม่ถูกต้อง');
+    expect(() => recordFundEntry(s, { fundId: 'working', kind: 'topup', amount: 1, from: 9_999, note: '' }, 'a')).toThrow('ยอดกองเงินเปลี่ยนไปแล้ว กรุณาเปิดใหม่');
   });
 
   it('TC-069 | validate ปฏิเสธ kind ที่ไม่รู้จัก', () => {
