@@ -26,9 +26,9 @@ export { isGeo, roundGeo } from './geo.js';
 export { haversineKm, orderStops, planRoute, planTrip, roundStops, NO_VENDOR_NAME } from './route.js';
 export type { RouteStop, PlannedRoute, RoundStop, Trip } from './route.js';
 export {
-  weeklyPurchases, frequentStockouts, stockoutWindow, planVsBought, requestsByStatus, donutSegments,
+  weeklyPurchases, frequentStockouts, stockoutWindow, planVsBought, requestsByStatus, donutSegments, cashFlow, bangkokDate,
 } from './dashboard.js';
-export type { PlanDiffStatus } from './dashboard.js';
+export type { PlanDiffStatus, CashFlow, CashFlowDay, CashFlowEntry } from './dashboard.js';
 export { demoShop } from './demo.js';
 export {
   OCR_ACCEPT, OCR_MAX_BYTES, checkReceiptFile, normalizeReceipt, normalizeReceiptDocs, ocrErrorText, parseReceiptDate, receiptToScannedBill,

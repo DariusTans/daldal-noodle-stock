@@ -1,4 +1,5 @@
-import type { RequestStatus, Satang, ShopState } from './types.js';
+import type { FundChange, FundId, FundKind, RequestStatus, Satang, ShopState } from './types.js';
+import { fundKind, isInflow } from './funds.js';
 import { boughtPosQty, planQty, roundStatus } from './rounds.js';
 
 const day = (d: string): Date => new Date(`${d}T00:00:00Z`);
@@ -116,4 +117,58 @@ export function requestsByStatus(s: ShopState): Record<RequestStatus, number> {
   const out: Record<RequestStatus, number> = { review: 0, due: 0, paid: 0, returned: 0 };
   for (const q of s.requests) out[q.status]++;
   return out;
+}
+
+/** Calendar date in Bangkok (UTC+7, no DST) of an ISO timestamp. */
+export const bangkokDate = (iso: string): string => new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 10);
+
+export interface CashFlowDay { date: string; byKind: Record<FundKind, Satang>; inTotal: Satang; outTotal: Satang }
+export interface CashFlowEntry { at: string; date: string; kind: FundKind; fundId: FundId; amount: Satang; title: string }
+export interface CashFlow {
+  from: string; to: string;
+  /** Every day from..to, oldest first. */
+  days: CashFlowDay[];
+  totals: { inTotal: Satang; outTotal: Satang; net: Satang; byKind: Record<FundKind, Satang> };
+  /** Newest first; `amount` is signed (in +, out −). */
+  entries: CashFlowEntry[];
+}
+
+const zeroKinds = (): Record<FundKind, Satang> => ({ topup: 0, storefront: 0, bill: 0, other: 0 });
+
+function entryTitle(s: ShopState, h: FundChange): string {
+  if (!h.bill) return h.reason;
+  const lines = s.rounds[h.bill.round]?.purchases.filter((p) => h.bill!.purchaseIds.includes(p.id)) ?? [];
+  if (lines.length === 0) return h.reason;
+  const vendor = s.vendors.find((v) => v.id === lines[0].vendorId)?.name ?? h.reason;
+  const no = lines.find((p) => p.billNo)?.billNo;
+  return no ? `${vendor} · บิล ${no}` : vendor;
+}
+
+/**
+ * Money in and out per day for the `days` ending `end`, by fund kind. Out kinds count money leaving
+ * as positive, so a bill refund lowers จ่ายตามบิล instead of counting as money in.
+ */
+export function cashFlow(s: ShopState, o: { end: string; days: number; fundId?: FundId }): CashFlow {
+  const from = addDays(o.end, 1 - o.days);
+  const days: CashFlowDay[] = Array.from({ length: o.days }, (_, i) => ({ date: addDays(from, i), byKind: zeroKinds(), inTotal: 0, outTotal: 0 }));
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const byKind = zeroKinds();
+  const entries: CashFlowEntry[] = [];
+  for (const h of s.fundHistory) {
+    if (o.fundId && h.fundId !== o.fundId) continue;
+    const date = bangkokDate(h.at);
+    const day = byDate.get(date);
+    if (!day) continue;
+    const kind = fundKind(h, s);
+    const d = h.to - h.from;
+    const v = isInflow(kind) ? d : -d;
+    day.byKind[kind] += v;
+    byKind[kind] += v;
+    if (isInflow(kind)) day.inTotal += v; else day.outTotal += v;
+    entries.push({ at: h.at, date, kind, fundId: h.fundId, amount: d, title: entryTitle(s, h) });
+  }
+  entries.reverse().sort((a, b) => b.at.localeCompare(a.at));
+  const inTotal = byKind.topup + byKind.storefront;
+  const outTotal = byKind.bill + byKind.other;
+  return { from, to: o.end, days, totals: { inTotal, outTotal, net: inTotal - outTotal, byKind }, entries };
 }
