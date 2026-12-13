@@ -13,7 +13,7 @@ import { fmtDate, todayBangkok } from '../../lib/format';
 import { useShop } from '../../state';
 import { useCreateRound } from '../stock/CreateRound';
 import { useCsvExport } from '../stock/ExportCsv';
-import { PlanChart, StatusChart, StockoutChart, WeeklyChart } from './charts';
+import { CashFlowChart, PlanChart, StatusChart, StockoutChart, WeeklyChart } from './charts';
 
 export function Overview() {
   const { shopId, state } = useShop();
@@ -96,6 +96,8 @@ export function Overview() {
           </dl>
         </Card>
       </div>
+
+      <CashFlowChart state={state} end={chartEnd} />
 
       <section className="space-y-4 rounded-[28px] bg-surface p-4 sm:p-6">
         <div>
