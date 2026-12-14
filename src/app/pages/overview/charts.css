@@ -31,11 +31,15 @@
   gap: 4px;
   font-variant-numeric: tabular-nums;
 }
-.ov-kpi-value strong { font-size: clamp(1.55rem, 2.3vw, 2.1rem); font-weight: 720; line-height: 1.16; }
+.ov-kpi-value strong { font-size: clamp(1.55rem, 2.3vw, 2.1rem); font-weight: 720; line-height: 1.16; white-space: nowrap; }
 .ov-kpi-value span { color: var(--muted-foreground); font-size: .75rem; }
 .ov-kpi[data-tone=info] { background: var(--ci-info-wash); }
 .ov-kpi[data-tone=attention] { background: var(--ci-attention-wash); }
 .ov-kpi[data-tone=attention] .ov-kpi-value strong { color: var(--ci-attention-text); }
+@container (min-width: 28rem) {
+  /* The tile is a narrow column here: shrink the figure with the chart instead of breaking it. */
+  .ov-kpi-value strong { font-size: min(clamp(1.55rem, 2.3vw, 2.1rem), 6.5cqi); }
+}
 
 /* Columns with a tooltip slot above them. */
 .ov-interactive { min-width: 0; }
