@@ -12,7 +12,8 @@ export {
   ROUND_STATUS_LABEL, roundStatus, ROUND_STEP_LABEL, roundSteps, defaultStep, previousDay, recommended, planQty, stockLevel, boughtPosQty, computedOpening, openingRows, planProgress, purchasesTotal,
   createRound, setPlanQty, setPlanVendor, plannedVendor, lastBills, savePlan, toggleCheck, saveBill, deleteBill, savePurchase, deletePurchase, setOverride, saveOpening, recordExport,
 } from './rounds.js';
-export { changeFund, adjustFund } from './funds.js';
+export { changeFund, adjustFund, FUND_KINDS, FUND_KIND_LABEL, isInflow, fundKind, ENTRY_KINDS, recordFundEntry } from './funds.js';
+export type { EntryKind } from './funds.js';
 export {
   REQUEST_STATUS_LABEL, createRequest, updateRequest, submitRequest, approveRequest, returnRequest, payRequest, requestsDue,
   isOverdue, REQUEST_FILTERS, parseRequestFilter, filterRequests, needsAttention, NEXT_ACTOR, requestDraftFromPurchase, requestDraftFromBill, refIds,
@@ -25,9 +26,9 @@ export { isGeo, roundGeo } from './geo.js';
 export { haversineKm, orderStops, planRoute, planTrip, roundStops, NO_VENDOR_NAME } from './route.js';
 export type { RouteStop, PlannedRoute, RoundStop, Trip } from './route.js';
 export {
-  weeklyPurchases, frequentStockouts, stockoutWindow, planVsBought, requestsByStatus, donutSegments,
+  weeklyPurchases, frequentStockouts, stockoutWindow, planVsBought, requestsByStatus, donutSegments, cashFlow, bangkokDate,
 } from './dashboard.js';
-export type { PlanDiffStatus } from './dashboard.js';
+export type { PlanDiffStatus, CashFlow, CashFlowDay, CashFlowEntry } from './dashboard.js';
 export { demoShop } from './demo.js';
 export {
   OCR_ACCEPT, OCR_MAX_BYTES, checkReceiptFile, normalizeReceipt, normalizeReceiptDocs, ocrErrorText, parseReceiptDate, receiptToScannedBill,

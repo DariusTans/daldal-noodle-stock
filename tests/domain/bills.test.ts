@@ -169,4 +169,26 @@ describe('TC-059 | reconcile', () => {
       ['A', 3, 3, 4, 'matched'], ['B', 0, 1, 3, 'extra'], ['C', 20, 20, 20, 'matched'],
     ]);
   });
+  it('tells how each product was entered: typed in, scanned, or both; an edit keeps the bill\'s way', () => {
+    let s = base();
+    s = { ...s, rounds: { ...s.rounds, [D]: { ...s.rounds[D]!, posImport: { fileName: 'f', location: '', importedAt: D, by: 'u',
+      rows: [{ productId: 'A', left: 0 }, { productId: 'B', left: 0 }, { productId: 'C', left: 0 }] } } } };
+    for (const id of ['A', 'B', 'C']) s = setPlanQty(s, { date: D, productId: id, qty: 5 }, 'u');
+    s = saveBill(s, { date: D, vendorId: 'v1', fundId: null, lines: [{ productId: 'A', qty: 1, amount: 1 }] }, 'u');
+    s = saveBill(s, { date: D, vendorId: 'v2', fundId: null, source: 'scan',
+      lines: [{ productId: 'A', qty: 1, amount: 1 }, { productId: 'B', qty: 1, amount: 1 }] }, 'u');
+    const scanned = lines(s).filter((l) => l.vendorId === 'v2');
+    // editing the scanned bill by hand keeps it a scanned bill, new lines included
+    s = saveBill(s, { date: D, vendorId: 'v2', fundId: null, replaces: scanned.map((l) => l.id),
+      lines: [...scanned.map((l) => ({ id: l.id, productId: l.productId, qty: l.qty, amount: l.amount })), { productId: 'B', qty: 1, amount: 1 }] }, 'u');
+    expect(lines(s).map((l) => l.source)).toEqual(['manual', 'scan', 'scan', 'scan']);
+    expect(reconcileRows(s, D).map((r) => [r.productId, r.sources])).toEqual([
+      ['A', ['manual', 'scan']], ['B', ['scan']], ['C', []],
+    ]);
+    expect(() => validate(s)).not.toThrow();
+    // editing one scanned line on its own keeps it scanned too
+    const one = lines(s).find((l) => l.source === 'scan')!;
+    s = savePurchase(s, { date: D, id: one.id, productId: one.productId, vendorId: one.vendorId, qty: 3, amount: 1 }, 'u');
+    expect(lines(s).find((l) => l.id === one.id)).toMatchObject({ qty: 3, source: 'scan' });
+  });
 });

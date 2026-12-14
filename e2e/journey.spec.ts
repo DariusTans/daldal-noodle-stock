@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { createRoundWithPos, expectNoOverflow, nav } from './helpers';
+import { createRoundWithPos, demoWorking, expectNoOverflow, nav } from './helpers';
 
 const DATE = '2026-12-07';
 
@@ -54,7 +54,7 @@ test('full journey: overview → round → purchase → export → request → p
 
   await nav(page).getByRole('link', { name: 'เงินร้าน' }).click();
   await page.getByRole('tab', { name: 'กองเงิน' }).click();
-  await expect(page.getByTestId('fund-working')).toContainText('2,450.00');
+  await expect(page.getByTestId('fund-working')).toContainText(demoWorking());
   await page.getByRole('tab', { name: 'คำขอจ่าย' }).click();
   await page.getByRole('row').filter({ hasText: title }).filter({ hasText: 'รออนุมัติ' }).first().getByRole('button', { name: 'เปิดรายการ' }).click();
   await page.getByRole('button', { name: 'อนุมัติคำขอ' }).click();
@@ -67,7 +67,7 @@ test('full journey: overview → round → purchase → export → request → p
 
   await nav(page).getByRole('link', { name: 'เงินร้าน' }).click();
   await page.getByRole('tab', { name: 'กองเงิน' }).click();
-  await expect(page.getByTestId('fund-working')).toContainText((2450 - baht).toLocaleString('en-US', { minimumFractionDigits: 2 }));
+  await expect(page.getByTestId('fund-working')).toContainText(demoWorking(baht));
   await nav(page).getByRole('link', { name: 'ภาพรวม' }).click();
   await expect(page.getByRole('heading', { name: 'กองเงินร้าน', exact: true })).toBeVisible();
   await expectNoOverflow(page);
@@ -112,5 +112,5 @@ test('two tabs: second payment gets a conflict, fund deducted once', async ({ co
   await expect(b.getByText('เสร็จสิ้น')).toBeVisible();
   await nav(b).getByRole('link', { name: 'เงินร้าน' }).click();
   await b.getByRole('tab', { name: 'กองเงิน' }).click();
-  await expect(b.getByTestId('fund-working')).toContainText('2,350.00');
+  await expect(b.getByTestId('fund-working')).toContainText(demoWorking(100));
 });

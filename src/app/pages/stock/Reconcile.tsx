@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { RECONCILE_LABEL, RECONCILE_ORDER, reconcileRows, type Product, type ReconcileRow, type ReconcileStatus } from '@/domain';
+import { reconcileRows, type Product, type PurchaseSource, type ReconcileRow, type ReconcileStatus } from '@/domain';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -18,9 +18,8 @@ export const STATUS_BADGE: Record<ReconcileStatus, 'success' | 'attention' | 'in
   extra: 'pending',
 };
 
-type SortKey = 'status' | 'name' | 'plan' | 'bought' | 'opening';
+type SortKey = 'name' | 'plan' | 'bought' | 'opening';
 const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'status', label: 'สถานะ' },
   { key: 'name', label: 'ชื่อสินค้า' },
   { key: 'plan', label: 'แผนซื้อ' },
   { key: 'bought', label: 'ซื้อเข้าจากบิล' },
@@ -28,23 +27,30 @@ const SORTS: { key: SortKey; label: string }[] = [
 ];
 const posUnit = (p?: Product) => p?.posUnit || 'หน่วย POS';
 const signed = (n: number, unit: string) => (n > 0 ? `+${fmtQty(n, unit)}` : fmtQty(n, unit));
+const SOURCE_LABEL: Record<PurchaseSource, string> = { manual: 'กรอกเอง', scan: 'สแกนจากบิล' };
+const sourceText = (r: ReconcileRow) => (r.sources.length ? r.sources.map((x) => SOURCE_LABEL[x]).join(' · ') : '—');
+
+/** This table only tells bought from not bought; how much against the plan shows in the numbers. */
+const isBought = (r: ReconcileRow) => r.bought > 0;
+function BoughtBadge({ row }: { row: ReconcileRow }) {
+  return isBought(row) ? <Badge variant="success">ซื้อแล้ว</Badge> : <Badge variant="attention">ยังไม่ซื้อ</Badge>;
+}
 
 /**
  * "กระทบยอดรายสินค้า": every product the plan wants or a bill bought, with plan against what
- * the bills bought and the opening stock that gives. Pending work sorts first by default.
+ * the bills bought, how each was entered, and the opening stock that gives.
  */
 export function Reconcile({ date, footer }: { date: string; footer?: ReactNode }) {
   const { state } = useShop();
-  const [sort, setSort] = useState<SortKey>('status');
+  const [sort, setSort] = useState<SortKey>('name');
   const [asc, setAsc] = useState(true);
   const product = (id: string) => state.products.find((p) => p.id === id);
   const rows = useMemo(() => reconcileRows(state, date), [state, date]);
-  const done = rows.filter((r) => r.status === 'matched').length;
+  const done = rows.filter(isBought).length;
 
   const sorted = useMemo(() => {
     const name = (r: ReconcileRow) => state.products.find((p) => p.id === r.productId)?.name ?? '';
     const by: Record<SortKey, (a: ReconcileRow, b: ReconcileRow) => number> = {
-      status: (a, b) => RECONCILE_ORDER.indexOf(a.status) - RECONCILE_ORDER.indexOf(b.status),
       name: (a, b) => name(a).localeCompare(name(b), 'th'),
       plan: (a, b) => a.plan - b.plan,
       bought: (a, b) => a.bought - b.bought,
@@ -53,7 +59,7 @@ export function Reconcile({ date, footer }: { date: string; footer?: ReactNode }
     return [...rows].sort((a, b) => (asc ? 1 : -1) * (by[sort](a, b) || by.name(a, b)));
   }, [rows, sort, asc, state.products]);
 
-  const direction = sort === 'status' ? (asc ? 'งานค้างก่อน' : 'เรียบร้อยก่อน') : asc ? 'น้อยไปมาก' : 'มากไปน้อย';
+  const direction = sort === 'name' ? (asc ? 'ก → ฮ' : 'ฮ → ก') : asc ? 'น้อยไปมาก' : 'มากไปน้อย';
 
   return (
     <Card className={footer ? "pb-5" : "pb-0"}>
@@ -63,7 +69,7 @@ export function Reconcile({ date, footer }: { date: string; footer?: ReactNode }
       </CardHeader>
       <CardContent className="px-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-y px-5 py-3">
-          <p className="text-sm font-semibold">กระทบยอดแล้ว {done} / {rows.length} รายการ</p>
+          <p className="text-sm font-semibold">ซื้อแล้ว {done} / {rows.length} รายการ</p>
           {rows.length > 0 && (
             <div className="flex items-center gap-2">
               <Label htmlFor="rc-sort" className="text-sm font-normal text-muted-foreground">เรียงตาม</Label>
@@ -94,8 +100,9 @@ export function Reconcile({ date, footer }: { date: string; footer?: ReactNode }
                         <span className="block font-medium">{p?.name ?? r.productId}</span>
                         <span className="block text-xs text-muted-foreground">{p?.sku}</span>
                       </span>
-                      <Badge variant={STATUS_BADGE[r.status]}>{RECONCILE_LABEL[r.status]}</Badge>
+                      <BoughtBadge row={r} />
                     </div>
+                    <p className="text-xs text-muted-foreground">รูปแบบ: {sourceText(r)}</p>
                     <dl className="grid grid-cols-3 gap-2 text-sm">
                       <div><dt className="text-xs text-muted-foreground">แผนซื้อ</dt><dd className="tabular-nums">{fmtQty(r.plan, u)}</dd></div>
                       <div><dt className="text-xs text-muted-foreground">ซื้อเข้าจากบิล</dt><dd className="tabular-nums">{signed(r.bought, u)}</dd></div>
@@ -106,10 +113,11 @@ export function Reconcile({ date, footer }: { date: string; footer?: ReactNode }
               })}
             </ul>
             <div className="hidden overflow-x-auto sm:block">
-              <Table className="min-w-[640px]">
+              <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-5">สินค้า</TableHead>
+                    <TableHead>รูปแบบ</TableHead>
                     <TableHead className="text-right">แผนซื้อ</TableHead>
                     <TableHead className="text-right">ซื้อเข้าจากบิล</TableHead>
                     <TableHead className="text-right">ยอดเปิดร้าน</TableHead>
@@ -126,11 +134,12 @@ export function Reconcile({ date, footer }: { date: string; footer?: ReactNode }
                           <div className="font-medium">{p?.name ?? r.productId}</div>
                           <div className="text-xs text-muted-foreground">{p?.sku}</div>
                         </TableCell>
+                        <TableCell className="text-muted-foreground">{sourceText(r)}</TableCell>
                         <TableCell className="text-right tabular-nums">{fmtQty(r.plan, u)}</TableCell>
                         <TableCell className="text-right tabular-nums">{signed(r.bought, u)}</TableCell>
                         <TableCell className="text-right tabular-nums">{fmtQty(r.opening, u)}</TableCell>
                         <TableCell className="pr-5 text-right">
-                          <Badge variant={STATUS_BADGE[r.status]}>{RECONCILE_LABEL[r.status]}</Badge>
+                          <BoughtBadge row={r} />
                         </TableCell>
                       </TableRow>
                     );

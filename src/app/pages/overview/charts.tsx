@@ -2,13 +2,14 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
-  REQUEST_STATUS_LABEL, planVsBought, requestsByStatus, stockoutWindow,
-  weeklyPurchases, type RequestStatus, type ShopState,
+  FUND_KINDS, FUND_KIND_LABEL, REQUEST_STATUS_LABEL, cashFlow, planVsBought, requestsByStatus, stockoutWindow,
+  weeklyPurchases, type CashFlowDay, type FundId, type FundKind, type RequestStatus, type ShopState,
 } from '@/domain';
 import { Card } from '@/app/components/ui/card';
 import { cn } from '../../lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { fmtDate, fmtDay, fmtQty } from '../../lib/format';
+import { KIND_COLOR } from '../money/fundKind';
 import './charts.css';
 
 /** Whole baht for chart readouts (amounts are stored in satang). */
@@ -337,6 +338,134 @@ export function StatusChart({ state, base }: { state: ShopState; base: string })
           </ul>
         </div>
       )}
+    </ChartCard>
+  );
+}
+
+/** Bar height in percent of the tallest day; refunds that push a day below zero draw nothing. */
+export const barHeight = (value: number, max: number): number => (value <= 0 || max <= 0 ? 0 : Math.min(100, (value / max) * 100));
+
+const IN_KINDS: FundKind[] = ['topup', 'storefront'];
+const OUT_KINDS: FundKind[] = ['bill', 'other'];
+const signed = (minor: number) => (minor > 0 ? '+' : minor < 0 ? '−' : '') + baht(Math.abs(minor));
+
+function Stack({ kinds, day, max, dir, showValue }: {
+  kinds: FundKind[]; day: CashFlowDay; max: number; dir: 'up' | 'down'; showValue: boolean;
+}) {
+  const parts = kinds.map((k) => ({ k, v: Math.max(0, day.byKind[k]) })).filter((p) => p.v > 0);
+  const total = parts.reduce((n, p) => n + p.v, 0);
+  const isIn = kinds === IN_KINDS;
+  if (total === 0) return null;
+  return (
+    <span className="cf-stack" data-dir={dir} data-side={isIn ? 'in' : 'out'} style={{ '--h': `${barHeight(total, max)}%` } as CSSProperties}>
+      {showValue && <span className="cf-val">{isIn ? '+' : '−'}{baht(total)}</span>}
+      {parts.map((p) => (
+        <span key={p.k} data-testid="bar" className="cf-seg" style={{ flexGrow: p.v, background: KIND_COLOR[p.k] }} />
+      ))}
+    </span>
+  );
+}
+
+export function CashFlowChart({ state, end: initialEnd }: { state: ShopState; end: string }) {
+  const [fund, setFund] = useState<'all' | FundId>('all');
+  const [days, setDays] = useState(7);
+  const [end, setEnd] = useState(initialEnd);
+  const [view, setView] = useState<'split' | 'pair'>('split');
+  const [day, setDay] = useState<string | null>(null);
+  const [kind, setKind] = useState<'all' | FundKind>('all');
+  const flow = useMemo(() => cashFlow(state, { end, days, fundId: fund === 'all' ? undefined : fund }), [state, end, days, fund]);
+  const { totals } = flow;
+  const max = Math.max(1, ...flow.days.map((d) => Math.max(d.inTotal, d.outTotal)));
+  const fundName = (id: string) => state.funds.find((f) => f.id === id)?.name ?? id;
+  const rows = flow.entries.filter((e) => (!day || e.date === day) && (kind === 'all' || e.kind === kind));
+  // Any filter change shows the whole range again.
+  const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDay(null); };
+  const netText = totals.net > 0 ? 'เงินเข้ามากกว่าเงินออก' : totals.net < 0 ? 'เงินออกมากกว่าเงินเข้า' : 'เงินเข้าเท่ากับเงินออก';
+  return (
+    <ChartCard
+      id="cashflow"
+      title="เงินเข้าและเงินออก"
+      subtitle={`${fmtDay(flow.from)} – ${fmtDate(flow.to)} · บาท${state.demo ? ' · ข้อมูลจำลอง' : ''}`}
+      controls={
+        <>
+          <ChartSelect label="กองเงิน" value={fund} onChange={reset((v: string) => setFund(v as 'all' | FundId))}
+            options={[['all', 'ทุกกองเงิน'], ...state.funds.map((f): [string, string] => [f.id, f.name])]} />
+          <ChartSelect label="ช่วงเวลา" value={String(days)} onChange={reset((v: string) => setDays(Number(v)))}
+            options={[['7', '7 วัน'], ['14', '14 วัน'], ['30', '30 วัน']]} />
+          <input type="date" aria-label="วันสิ้นสุด" value={end} className="h-10 rounded-xl border bg-field/80 px-3 text-sm"
+            onChange={(e) => { if (e.target.value) reset(setEnd)(e.target.value); }} />
+        </>
+      }
+    >
+      <div className="cf-kpis">
+        <div className="cf-kpi" data-tone="in">
+          <p>เงินเข้ารวม</p><strong>{baht(totals.inTotal)}</strong><p>เติมเงิน {baht(totals.byKind.topup)} บาท</p>
+        </div>
+        <div className="cf-kpi" data-tone="out">
+          <p>เงินออกรวม</p><strong>{baht(totals.outTotal)}</strong><p>จ่ายตามบิล {baht(totals.byKind.bill)} บาท</p>
+        </div>
+        <div className="cf-kpi" data-tone="net">
+          <p>เงินสุทธิ</p><strong>{signed(totals.net).replace(/^\+/, '')}</strong><p>{netText}</p>
+        </div>
+      </div>
+
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
+        <ul className="cf-legend">
+          {FUND_KINDS.map((k) => (
+            <li key={k}><i style={{ background: KIND_COLOR[k] }} />{FUND_KIND_LABEL[k]}</li>
+          ))}
+        </ul>
+        <div className="cf-toggle" role="group" aria-label="มุมมองกราฟ">
+          <button type="button" aria-pressed={view === 'split'} onClick={() => setView('split')}>แยกเข้า–ออก</button>
+          <button type="button" aria-pressed={view === 'pair'} onClick={() => setView('pair')}>เทียบคู่</button>
+        </div>
+      </div>
+
+      <div className="cf-scroll">
+        <div className="cf-cols" data-view={view} data-dense={days > 14 || undefined} style={{ '--points': flow.days.length } as CSSProperties}>
+          {flow.days.map((d) => (
+            <button
+              key={d.date}
+              type="button"
+              className="cf-day"
+              aria-pressed={day === d.date}
+              aria-label={`${fmtDate(d.date)} เงินเข้า ${baht(d.inTotal)} บาท เงินออก ${baht(d.outTotal)} บาท`}
+              onClick={() => setDay(day === d.date ? null : d.date)}
+            >
+              <span className="cf-plot" aria-hidden>
+                <Stack kinds={IN_KINDS} day={d} max={max} dir="up" showValue={days <= 14} />
+                <Stack kinds={OUT_KINDS} day={d} max={max} dir={view === 'split' ? 'down' : 'up'} showValue={days <= 14} />
+              </span>
+              <span className="cf-label">{fmtDay(d.date)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {flow.entries.length === 0 && <Empty text="ยังไม่มีเงินเข้าออกในช่วงนี้" />}
+
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-2">
+        <h4 className="text-base font-[650]">
+          {day ? fmtDay(day) : 'รายการในช่วงนี้'} · {rows.length} รายการ
+        </h4>
+        <div className="flex flex-wrap gap-2">
+          <ChartSelect label="ประเภทรายการ" value={kind} onChange={(v) => setKind(v as 'all' | FundKind)}
+            options={[['all', 'ทุกประเภท'], ...FUND_KINDS.map((k): [string, string] => [k, FUND_KIND_LABEL[k]])]} />
+          {day && <button type="button" className="h-10 rounded-xl border bg-field/80 px-4 text-sm" onClick={() => setDay(null)}>แสดงทั้งช่วง</button>}
+        </div>
+      </div>
+      <ul className="cf-list">
+        {rows.map((e, i) => (
+          <li key={`${e.at}-${i}`}>
+            <i style={{ background: KIND_COLOR[e.kind] }} aria-hidden />
+            <span className="cf-date">{fmtDay(e.date)}</span>
+            <span className="min-w-0">
+              <span className="block truncate">{e.title}</span>
+              <span className="block text-sm text-muted-foreground">{FUND_KIND_LABEL[e.kind]} · {fundName(e.fundId)}</span>
+            </span>
+            <strong data-sign={Math.sign(e.amount)}>{signed(e.amount)} บาท</strong>
+          </li>
+        ))}
+      </ul>
     </ChartCard>
   );
 }

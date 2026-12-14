@@ -54,9 +54,13 @@
   --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* Apple devices use their system fonts (SF Pro + Thonburi). Elsewhere the bundled look-alikes
+     take over: Inter for Latin/digits, Noto Sans Thai Looped for Thai. SF Pro itself may not be
+     shipped to non-Apple devices (Apple's licence), so it is never bundled. The web fonts only
+     download when a glyph actually falls through to them, so Apple devices never fetch them. */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Sarabun', 'Thonburi', 'Noto Sans Thai', 'Leelawadee UI',
-    system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, 'Thonburi', 'Inter Variable',
+    'Noto Sans Thai Looped Variable', system-ui, sans-serif;
 }
 
 /* Tokens copied from the prototype. The prototype is light only: it defines no dark palette. */

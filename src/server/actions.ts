@@ -109,6 +109,7 @@ export const actions = {
       vendorId: id,
       fundId: fundId.nullable(),
       billNo: str(60).nullable().optional(),
+      source: z.enum(['manual', 'scan']).optional(),
       replaces: z.array(id).max(200).optional(),
       evidenceId: uuid.nullable().optional(),
       lines: z.array(obj({ id: id.optional(), productId: id, qty: z.number(), amount: satang })).min(1).max(200),
@@ -164,6 +165,10 @@ export const actions = {
   ),
   adjustFund: def(obj({ fundId, balance: satang, from: satang, reason: str(1000) }), (s, p, c) =>
     D.adjustFund(s, p, c.actor.displayName),
+  ),
+  recordFundEntry: def(
+    obj({ fundId, kind: z.enum(['topup', 'storefront', 'other']), amount: satang, from: satang, note: str(1000) }),
+    (s, p, c) => D.recordFundEntry(s, p, c.actor.displayName),
   ),
 
   saveProduct: def(

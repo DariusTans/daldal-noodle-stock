@@ -31,11 +31,15 @@
   gap: 4px;
   font-variant-numeric: tabular-nums;
 }
-.ov-kpi-value strong { font-size: clamp(1.55rem, 2.3vw, 2.1rem); font-weight: 720; line-height: 1.16; }
+.ov-kpi-value strong { font-size: clamp(1.55rem, 2.3vw, 2.1rem); font-weight: 720; line-height: 1.16; white-space: nowrap; }
 .ov-kpi-value span { color: var(--muted-foreground); font-size: .75rem; }
 .ov-kpi[data-tone=info] { background: var(--ci-info-wash); }
 .ov-kpi[data-tone=attention] { background: var(--ci-attention-wash); }
 .ov-kpi[data-tone=attention] .ov-kpi-value strong { color: var(--ci-attention-text); }
+@container (min-width: 28rem) {
+  /* The tile is a narrow column here: shrink the figure with the chart instead of breaking it. */
+  .ov-kpi-value strong { font-size: min(clamp(1.55rem, 2.3vw, 2.1rem), 6.5cqi); }
+}
 
 /* Columns with a tooltip slot above them. */
 .ov-interactive { min-width: 0; }
@@ -212,4 +216,108 @@
   .ov-donut-body { gap: 8px; }
   .ov-donut-key a { font-size: .73rem; padding-inline: 4px; }
   .ov-donut-value span { font-size: .64rem; }
+}
+
+/* Money in/out card ("เงินเข้าและเงินออก"). */
+.cf-kpis { display: grid; width: 100%; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 36rem) { .cf-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cf-kpi { display: grid; gap: 4px; padding: 16px 18px; border-radius: 16px; min-width: 0; }
+.cf-kpi p { color: var(--muted-foreground); font-size: .82rem; }
+.cf-kpi strong { font-size: clamp(1.7rem, 3.4vw, 2.6rem); font-weight: 760; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cf-kpi[data-tone=in] { background: #eaf6ef; }
+.cf-kpi[data-tone=in] strong { color: #0f6b45; }
+.cf-kpi[data-tone=out] { background: #fdeced; }
+.cf-kpi[data-tone=out] strong { color: #c0283b; }
+.cf-kpi[data-tone=net] { background: #fdf2d0; }
+
+.cf-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: .9rem; }
+.cf-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.cf-legend i { width: 12px; height: 12px; border-radius: 3px; }
+.cf-toggle { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--muted); }
+.cf-toggle button { height: 36px; padding: 0 14px; border-radius: 10px; font-size: .9rem; color: var(--muted-foreground); }
+.cf-toggle button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); font-weight: 650; }
+
+.cf-scroll { width: 100%; overflow-x: auto; }
+.cf-cols {
+  --plot-h: 260px;
+  display: grid;
+  grid-template-columns: repeat(var(--points), minmax(3.2rem, 1fr));
+  min-width: 100%;
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--border) 70%, transparent) calc(25% - 1px) 25%)
+    top / 100% var(--plot-h) no-repeat;
+}
+.cf-cols[data-dense] { grid-template-columns: repeat(var(--points), minmax(1.6rem, 1fr)); }
+.cf-day {
+  display: grid;
+  grid-template-rows: var(--plot-h) auto;
+  min-width: 0;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  outline: none;
+}
+.cf-day:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.cf-day[aria-pressed=true] { background: color-mix(in srgb, var(--primary) 10%, var(--background)); border-color: var(--primary); }
+.cf-day:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent); }
+.cf-label { padding: 10px 0 8px; font-size: .85rem; white-space: nowrap; }
+.cf-cols[data-dense] .cf-label { font-size: .68rem; writing-mode: vertical-rl; justify-self: center; }
+
+.cf-plot { position: relative; display: block; height: var(--plot-h); }
+/* split: money in grows up from the middle line, money out grows down */
+.cf-cols[data-view=split] .cf-plot::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--muted-foreground); opacity: .5;
+}
+.cf-stack {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  width: min(62%, 64px);
+  transform: translateX(-50%);
+  border-radius: 10px;
+}
+.cf-seg { display: block; min-height: 0; flex-basis: 0; }
+.cf-cols[data-view=split] .cf-stack { height: calc(var(--h) * .42); }
+.cf-cols[data-view=split] .cf-stack[data-dir=up] { bottom: 50%; flex-direction: column-reverse; border-radius: 10px 10px 0 0; overflow: visible; }
+.cf-cols[data-view=split] .cf-stack[data-dir=down] { top: 50%; flex-direction: column; border-radius: 0 0 10px 10px; }
+/* pair: in and out stand side by side on one baseline */
+.cf-cols[data-view=pair] .cf-plot { border-bottom: 1px solid var(--border); }
+.cf-cols[data-view=pair] .cf-stack { bottom: 0; height: calc(var(--h) * .84); width: min(40%, 56px); flex-direction: column-reverse; }
+.cf-cols[data-view=pair] .cf-stack[data-side=in] { transform: translateX(calc(-100% - 3px)); }
+.cf-cols[data-view=pair] .cf-stack[data-side=out] { transform: translateX(3px); }
+.cf-stack[data-dir=up] .cf-seg:last-of-type { border-radius: 10px 10px 0 0; }
+.cf-stack[data-dir=down] .cf-seg:last-of-type { border-radius: 0 0 10px 10px; }
+.cf-stack[data-dir=up] .cf-seg:only-of-type { border-radius: 10px 10px 0 0; }
+.cf-val {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: .78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cf-stack[data-side=in] .cf-val { color: #0f6b45; }
+.cf-stack[data-side=out] .cf-val { color: #c0283b; }
+.cf-stack[data-dir=up] .cf-val { bottom: calc(100% + 4px); }
+.cf-stack[data-dir=down] .cf-val { top: calc(100% + 4px); }
+
+.cf-list { width: 100%; border-top: 1px solid var(--border); }
+.cf-list li {
+  display: grid;
+  grid-template-columns: 12px 4.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.cf-list i { width: 12px; height: 12px; border-radius: 3px; }
+.cf-date { color: var(--muted-foreground); font-size: .9rem; }
+.cf-list strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cf-list strong[data-sign="1"] { color: #0f6b45; }
+.cf-list strong[data-sign="-1"] { color: #c0283b; }
+@container (max-width: 30rem) {
+  .cf-list li { grid-template-columns: 12px minmax(0, 1fr) auto; }
+  .cf-date { display: none; }
 }

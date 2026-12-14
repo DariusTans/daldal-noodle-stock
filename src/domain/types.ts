@@ -14,7 +14,10 @@ export interface Purchase { id: string; productId: string; vendorId: string; qty
   /** Lines saved together as one bill share this id. Absent on older lines: they are grouped by evidence and vendor. */
   billId?: string;
   /** Number printed on the bill, if known. */
-  billNo?: string | null }
+  billNo?: string | null;
+  /** How the line was entered: typed in, or read from a scanned bill. Absent on older lines = typed in. */
+  source?: PurchaseSource }
+export type PurchaseSource = 'manual' | 'scan';
 export interface Override { qty: number; reason: string; at: string; by: string }
 export interface Round { date: string; createdAt: string; createdBy: string;
   posImport: { fileName: string; location: string; importedAt: string; by: string;
@@ -38,8 +41,12 @@ export interface PayRequest { id: string; code: string; title: string; payee: st
 export interface Fund { id: FundId; name: string; use: string; balance: Satang }
 /** The purchase lines a fund change paid for or refunded. */
 export interface BillRef { round: string; purchaseIds: string[] }
+/** What a fund change was for: เติมเงิน / รับเงินหน้าร้าน (money in), จ่ายตามบิล / จ่ายอื่น ๆ (money out). */
+export type FundKind = 'topup' | 'storefront' | 'bill' | 'other';
 export interface FundChange { fundId: FundId; from: Satang; to: Satang; reason: string; at: string; by: string; requestId: string | null;
-  bill?: BillRef }
+  bill?: BillRef;
+  /** Absent on older rows: read them through fundKind(). */
+  kind?: FundKind }
 export interface ShopState { schemaVersion: 7; revision: number; location: string;
   products: Product[]; vendors: Vendor[]; rounds: Record<string, Round>;
   requests: PayRequest[]; nextRequestNo: number; funds: Fund[]; fundHistory: FundChange[]; demo: boolean;

@@ -1,4 +1,4 @@
-import type { FundId, Override, Product, Purchase, Round, ShopState } from './types.js';
+import type { FundId, Override, Product, Purchase, PurchaseSource, Round, ShopState } from './types.js';
 import { spendFund } from './funds.js';
 import { fail, formatBaht, mutation, roundQty } from './util.js';
 import { nowIso, uid } from './runtime.js';
@@ -250,6 +250,8 @@ interface BillInput {
   date: string; vendorId: string; fundId: FundId | null; lines: BillLineInput[];
   /** Number printed on the bill. */
   billNo?: string | null;
+  /** How the bill was entered. undefined = keep the edited bill's, or 'manual' for a new one. */
+  source?: PurchaseSource;
   /** Editing: every line the bill has now. The bill becomes exactly `lines`. */
   replaces?: string[];
   /** undefined = keep the bill's evidence. */
@@ -329,12 +331,13 @@ export const saveBill = mutation<BillInput, string>((s, i, actor) => {
   const billNo = i.billNo === undefined ? (old.find((o) => o.billNo)?.billNo ?? null) : (i.billNo?.trim() || null);
   const evidenceId = i.evidenceId === undefined ? (old[0]?.evidenceId ?? null) : i.evidenceId;
   const evidenceName = i.evidenceId === undefined ? (old[0]?.evidenceName ?? null) : (i.evidenceName ?? null);
+  const source: PurchaseSource = i.source ?? old.find((o) => o.source)?.source ?? 'manual';
   const at = nowIso();
   const next: Purchase[] = i.lines.map((l) => {
     const o = l.id ? old.find((x) => x.id === l.id) : undefined;
     return {
       id: o?.id ?? uid('pu', 7), productId: l.productId, vendorId: i.vendorId, qty: roundQty(l.qty), amount: l.amount,
-      evidenceId, evidenceName, requestId: o ? o.requestId : shared, at: o?.at ?? at, by: actor, billId, billNo,
+      evidenceId, evidenceName, requestId: o ? o.requestId : shared, at: o?.at ?? at, by: actor, billId, billNo, source,
       ...(i.fundId ? { paidFund: i.fundId } : {}),
     };
   });
@@ -386,6 +389,8 @@ export const savePurchase = mutation<PurchaseInput, string>((s, i, actor) => {
     evidenceId: i.evidenceId ?? existing?.evidenceId ?? null, evidenceName: i.evidenceName ?? existing?.evidenceName ?? null,
     requestId: existing?.requestId ?? null, at: nowIso(), by: actor,
     ...(fund ? { paidFund: fund } : {}),
+    // an edited line keeps how it was entered
+    ...(existing?.source ? { source: existing.source } : {}),
   };
   const purchases = existing ? r.purchases.map((x) => (x.id === pu.id ? pu : x)) : [...r.purchases, pu];
   let next = put(s, stale({ ...r, purchases }));

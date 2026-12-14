@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { demoWorking } from './helpers';
 
 test('payment request: create → return → edit → resubmit → approve → pay; negative warning', async ({ page }) => {
   await page.goto('/');
@@ -6,7 +7,7 @@ test('payment request: create → return → edit → resubmit → approve → p
   await nav.getByRole('link', { name: 'เงินร้าน' }).click();
   await page.getByRole('tab', { name: 'กองเงิน' }).click();
   const card = page.getByTestId('fund-working');
-  await expect(card).toContainText('2,450.00');
+  await expect(card).toContainText(demoWorking());
   await page.getByRole('tab', { name: 'คำขอจ่าย' }).click();
 
   const create = async (title: string, amount: string) => {
@@ -45,8 +46,8 @@ test('payment request: create → return → edit → resubmit → approve → p
 
   await page.getByRole('link', { name: 'เงินร้าน' }).first().click();
   await page.getByRole('tab', { name: 'กองเงิน' }).click();
-  await expect(page.getByTestId('fund-working')).toContainText('2,330.00');
-  await expect(page.getByText('ประวัติการปรับยอด')).toBeVisible();
+  await expect(page.getByTestId('fund-working')).toContainText(demoWorking(120));
+  await expect(page.getByText('ประวัติเงินเข้าออก')).toBeVisible();
 
   await page.getByRole('tab', { name: 'คำขอจ่าย' }).click();
   await create('ของแพงทดสอบ', '99999');

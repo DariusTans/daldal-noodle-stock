@@ -3,6 +3,7 @@ import { fail } from './util.js';
 import { isGeo } from './geo.js';
 
 const FUNDS = ['working', 'capital', 'profit'];
+const FUND_KINDS = ['topup', 'storefront', 'bill', 'other'];
 const isInt = (n: unknown) => Number.isInteger(n);
 
 export function validate(s: ShopState): void {
@@ -34,6 +35,7 @@ export function validate(s: ShopState): void {
       if (!isInt(pu.amount)) fail('ยอดซื้อต้องเป็นสตางค์จำนวนเต็ม');
       if (pu.vendorId && !vendors.has(pu.vendorId)) fail(`รายการซื้อรอบ ${date} อ้างผู้ขายที่ไม่มี`);
       if (pu.paidFund && !FUNDS.includes(pu.paidFund)) fail('กองเงินไม่ถูกต้อง');
+      if (pu.source !== undefined && pu.source !== 'manual' && pu.source !== 'scan') fail('รูปแบบการบันทึกรายการซื้อไม่ถูกต้อง');
       if (pu.paidFund && pu.requestId) fail(`รายการซื้อรอบ ${date} จ่ายทั้งจากกองเงินและคำขอจ่าย`);
     }
   }
@@ -51,5 +53,6 @@ export function validate(s: ShopState): void {
   for (const h of s.fundHistory) {
     if (!FUNDS.includes(h.fundId)) fail('ประวัติกองเงินอ้างกองที่ไม่มี');
     if (!isInt(h.from) || !isInt(h.to)) fail('ประวัติกองเงินต้องเป็นสตางค์จำนวนเต็ม');
+    if (h.kind !== undefined && !FUND_KINDS.includes(h.kind)) fail('ประเภทรายการกองเงินไม่ถูกต้อง');
   }
 }

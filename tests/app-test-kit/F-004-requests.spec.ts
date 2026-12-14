@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { evidence } from './_evidence';
 import { alert, BILL, freshShop, loginAs, nav, toast } from './_atk';
+import { demoShop } from '../../src/domain/demo';
+
+/** Demo working-fund balance in baht minus `spent`, as the funds card shows it. */
+const demoWorking = (spent = 0) =>
+  (demoShop().funds.find((f) => f.id === 'working')!.balance / 100 - spent).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 async function openMoney(page: Page) {
   const { shopId } = await freshShop('demo');
@@ -26,7 +31,7 @@ test.describe('J-005 สร้างคำขอจ่าย → อนุมั
     page.on('pageerror', (e) => errors.push(e.message));
     await openMoney(page);
     await page.getByRole('tab', { name: 'กองเงิน' }).click();
-    await expect(page.getByTestId('fund-working')).toContainText('2,450.00');
+    await expect(page.getByTestId('fund-working')).toContainText(demoWorking());
     await page.getByRole('tab', { name: 'คำขอจ่าย' }).click();
 
     const title = `ค่าน้ำแข็ง ATK ${Date.now().toString(36)}`;
@@ -52,9 +57,9 @@ test.describe('J-005 สร้างคำขอจ่าย → อนุมั
 
     await nav(page).getByRole('link', { name: 'เงินร้าน' }).click();
     await page.getByRole('tab', { name: 'กองเงิน' }).click();
-    await expect(page.getByTestId('fund-working')).toContainText('2,326.55');
+    await expect(page.getByTestId('fund-working')).toContainText(demoWorking(123.45));
     expect(errors).toEqual([]);
-    await evidence(page, 'กองเงินหมุนลดจาก 2,450.00 เหลือ 2,326.55 บาท (ลดลง 123.45 ตรงยอดจ่าย)');
+    await evidence(page, `กองเงินหมุนลดจาก ${demoWorking()} เหลือ ${demoWorking(123.45)} บาท (ลดลง 123.45 ตรงยอดจ่าย)`);
   });
 
   test('TC-020 | ยอดเงิน 0 หรือไม่กรอกชื่อรายการต้องเห็นข้อความเตือน', async ({ page }) => {
