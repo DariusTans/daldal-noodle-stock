@@ -109,6 +109,7 @@ export const actions = {
       vendorId: id,
       fundId: fundId.nullable(),
       billNo: str(60).nullable().optional(),
+      source: z.enum(['manual', 'scan']).optional(),
       replaces: z.array(id).max(200).optional(),
       evidenceId: uuid.nullable().optional(),
       lines: z.array(obj({ id: id.optional(), productId: id, qty: z.number(), amount: satang })).min(1).max(200),

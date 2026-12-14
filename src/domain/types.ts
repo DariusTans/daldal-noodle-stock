@@ -14,7 +14,10 @@ export interface Purchase { id: string; productId: string; vendorId: string; qty
   /** Lines saved together as one bill share this id. Absent on older lines: they are grouped by evidence and vendor. */
   billId?: string;
   /** Number printed on the bill, if known. */
-  billNo?: string | null }
+  billNo?: string | null;
+  /** How the line was entered: typed in, or read from a scanned bill. Absent on older lines = typed in. */
+  source?: PurchaseSource }
+export type PurchaseSource = 'manual' | 'scan';
 export interface Override { qty: number; reason: string; at: string; by: string }
 export interface Round { date: string; createdAt: string; createdBy: string;
   posImport: { fileName: string; location: string; importedAt: string; by: string;

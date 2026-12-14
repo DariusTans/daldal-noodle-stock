@@ -1,4 +1,4 @@
-import type { FundId, Purchase, Round, ShopState } from './types.js';
+import type { FundId, Purchase, PurchaseSource, Round, ShopState } from './types.js';
 import { boughtPosQty, openingRows, planQty } from './rounds.js';
 import { roundQty } from './util.js';
 
@@ -75,6 +75,8 @@ export interface ReconcileRow {
   /** Opening stock this round will export (override when set), POS units. */
   opening: number;
   status: ReconcileStatus;
+  /** How this product's bill lines were entered, typed-in first; empty when no bill has it. */
+  sources: PurchaseSource[];
 }
 
 const EPS = 1e-9;
@@ -106,7 +108,9 @@ export function reconcileRows(s: ShopState, date: string): ReconcileRow[] {
     const plan = left.has(id) ? planQty(r, p, left.get(id)!) : 0;
     const bought = boughtPosQty(r, p);
     if (plan <= 0 && bought <= 0) continue;
-    out.push({ productId: id, plan: roundQty(plan), bought, opening: opening.get(id) ?? 0, status: reconcileStatus(plan, bought) });
+    const has = (src: PurchaseSource) => r.purchases.some((pu) => pu.productId === id && (pu.source ?? 'manual') === src);
+    const sources = (['manual', 'scan'] as const).filter(has);
+    out.push({ productId: id, plan: roundQty(plan), bought, opening: opening.get(id) ?? 0, status: reconcileStatus(plan, bought), sources });
   }
   return out;
 }

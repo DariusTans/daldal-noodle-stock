@@ -318,7 +318,7 @@ export function ScanBill({ round }: { round: Round }) {
       // one action: every line, and the fund payment, are saved together or not at all
       const ok = await act.run(
         'saveBill',
-        { date: round.date, vendorId: draft.vendorId, fundId: draft.fundId || null, billNo: draft.receiptNo.trim() || null, evidenceId,
+        { date: round.date, vendorId: draft.vendorId, fundId: draft.fundId || null, billNo: draft.receiptNo.trim() || null, source: 'scan', evidenceId,
           lines: lines.map((l) => ({ productId: l.productId, qty: Number(l.qty), amount: toSatang(folded.amounts[l.key]!) })) },
         `บันทึกบิลแล้ว ${lines.length} รายการ`,
       );
