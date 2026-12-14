@@ -1,18 +1,24 @@
 /** Overview charts, prototype style: KPI tile + interactive chart. Bars carry data-testid="bar". */
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   FUND_KINDS, FUND_KIND_LABEL, REQUEST_STATUS_LABEL, cashFlow, planVsBought, requestsByStatus, stockoutWindow,
   weeklyPurchases, type CashFlowDay, type FundId, type FundKind, type RequestStatus, type ShopState,
 } from '@/domain';
+import { Button } from '@/app/components/ui/button';
 import { Card } from '@/app/components/ui/card';
 import { cn } from '../../lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { fmtDate, fmtDay, fmtQty } from '../../lib/format';
+import { paginate } from '../../lib/paginate';
 import { KIND_COLOR } from '../money/fundKind';
 import './charts.css';
 
 /** Whole baht for chart readouts (amounts are stored in satang). */
+/** Rows per page in the cash-flow entry list. */
+const ENTRIES_PER_PAGE = 10;
+
 const baht = (minor: number) => Math.round(minor / 100).toLocaleString('en-US');
 
 function ChartSelect({ label, value, onChange, options }: {
@@ -378,6 +384,11 @@ export function CashFlowChart({ state, end: initialEnd }: { state: ShopState; en
   const max = Math.max(1, ...flow.days.map((d) => Math.max(d.inTotal, d.outTotal)));
   const fundName = (id: string) => state.funds.find((f) => f.id === id)?.name ?? id;
   const rows = flow.entries.filter((e) => (!day || e.date === day) && (kind === 'all' || e.kind === kind));
+  // The page belongs to one set of filters: changing any filter starts again at page 1.
+  const listKey = `${fund}|${days}|${end}|${day}|${kind}`;
+  const [pageState, setPageState] = useState({ key: listKey, page: 1 });
+  const paged = paginate(rows, pageState.key === listKey ? pageState.page : 1, ENTRIES_PER_PAGE);
+  const goTo = (page: number) => setPageState({ key: listKey, page });
   // Any filter change shows the whole range again.
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDay(null); };
   const netText = totals.net > 0 ? 'เงินเข้ามากกว่าเงินออก' : totals.net < 0 ? 'เงินออกมากกว่าเงินเข้า' : 'เงินเข้าเท่ากับเงินออก';
@@ -454,8 +465,8 @@ export function CashFlowChart({ state, end: initialEnd }: { state: ShopState; en
         </div>
       </div>
       <ul className="cf-list">
-        {rows.map((e, i) => (
-          <li key={`${e.at}-${i}`}>
+        {paged.items.map((e, i) => (
+          <li key={`${e.at}-${paged.from + i}`}>
             <i style={{ background: KIND_COLOR[e.kind] }} aria-hidden />
             <span className="cf-date">{fmtDay(e.date)}</span>
             <span className="min-w-0">
@@ -466,6 +477,20 @@ export function CashFlowChart({ state, end: initialEnd }: { state: ShopState; en
           </li>
         ))}
       </ul>
+      {paged.pages > 1 && (
+        <nav aria-label="หน้ารายการ" className="flex w-full flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground tabular-nums">แสดง {paged.from}–{paged.to} จาก {paged.total} รายการ</p>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon" aria-label="หน้าก่อน" disabled={paged.page <= 1} onClick={() => goTo(paged.page - 1)}>
+              <ChevronLeft />
+            </Button>
+            <span className="min-w-16 text-center text-sm tabular-nums" aria-live="polite">หน้า {paged.page} / {paged.pages}</span>
+            <Button variant="outline" size="icon" aria-label="หน้าถัดไป" disabled={paged.page >= paged.pages} onClick={() => goTo(paged.page + 1)}>
+              <ChevronRight />
+            </Button>
+          </div>
+        </nav>
+      )}
     </ChartCard>
   );
 }
